@@ -599,7 +599,7 @@ struct AjustesNutricion: Codable, Hashable {
     }
 
     var carbohidratosObjetivoG: Double {
-        if usarMetasPersonalizadas { return max(20, carbohidratosMetaPersonalizada) }
+        if usarMetasPersonalizadas { return max(20, carbosMetaPersonalizada) }
         let restantes = caloriasObjetivo - (proteinasObjetivoG * 4.0) - (grasasObjetivoG * 9.0)
         return max(50, (restantes / 4.0).rounded())
     }
