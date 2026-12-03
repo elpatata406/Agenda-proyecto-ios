@@ -22,6 +22,10 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Protege tus datos de ciclo con Face ID.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Haz fotos a tus comidas para estimar gramos, calorías, proteínas y vitaminas, o fotografía recibos de gastos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Selecciona fotos de tu galería para analizar comidas o adjuntar recibos.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

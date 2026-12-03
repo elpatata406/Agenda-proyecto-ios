@@ -5,6 +5,7 @@ struct HoyView: View {
     @State private var hoja: HojaActiva?
     @State private var mostrarAjustes = false
     @State private var entrenando: RutinaDia?
+    @State private var mostrarFotoComida = false
 
     private var hoy: Date { Calendar.app.startOfDay(for: Date()) }
     private var eventosHoy: [Evento] { almacen.eventosDelDia(hoy) }
@@ -14,6 +15,10 @@ struct HoyView: View {
     private var hechasHoy: Int { tareasHoy.filter { $0.hecha }.count }
     private var rutinaHoy: RutinaDia? {
         almacen.rutina(para: Calendar.app.component(.weekday, from: Date()))
+    }
+    private var nutricionHoy: ValoresNutricionales { almacen.totalesNutricion(en: hoy) }
+    private var resumenMesDinero: (ingresos: Double, gastos: Double, neto: Double) {
+        almacen.resumenPeriodoDinero(.mes, referencia: hoy)
     }
 
     private var saludo: String {
@@ -40,6 +45,7 @@ struct HoyView: View {
                     if let r = rutinaHoy, !r.descanso, !r.ejercicios.isEmpty {
                         tarjetaGimnasio(r)
                     }
+                    tarjetasDineroYNutricion
                     if !vencidas.isEmpty {
                         seccionVencidas
                     }
@@ -78,10 +84,87 @@ struct HoyView: View {
             .fullScreenCover(item: $entrenando) { r in
                 EntrenamientoView(rutina: r)
             }
+            .sheet(isPresented: $mostrarFotoComida) {
+                AnalizadorFotoSheet(fechaInicial: hoy)
+            }
         }
     }
 
     // MARK: - Secciones
+
+    private var tarjetasDineroYNutricion: some View {
+        HStack(spacing: 12) {
+            Button {
+                almacen.pestana = .dinero
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Image(systemName: "eurosign.circle.fill")
+                            .foregroundStyle(Theme.dinero)
+                        Text("Dinero")
+                            .font(.system(.caption, design: .rounded).weight(.bold))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    Text(Fmt.moneda(almacen.saldoTotalDinero, simbolo: almacen.ajustesDinero.moneda.simbolo, ocultar: almacen.ajustesDinero.ocultarSaldos))
+                        .font(.system(.headline, design: .rounded).weight(.bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                    Text("Gastos mes: \(Fmt.moneda(resumenMesDinero.gastos, simbolo: almacen.ajustesDinero.moneda.simbolo, ocultar: almacen.ajustesDinero.ocultarSaldos))")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                .tarjeta()
+            }
+            .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Button {
+                        almacen.pestana = .nutricion
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "fork.knife")
+                                .foregroundStyle(Theme.nutricion)
+                            Text("Nutrición")
+                                .font(.system(.caption, design: .rounded).weight(.bold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Button {
+                        mostrarFotoComida = true
+                    } label: {
+                        Image(systemName: "camera.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.white)
+                            .padding(5)
+                            .background(Theme.gradienteNutricion, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                Button {
+                    almacen.pestana = .nutricion
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(Int(nutricionHoy.calorias.rounded())) kcal")
+                            .font(.system(.headline, design: .rounded).weight(.bold))
+                            .foregroundStyle(.primary)
+                        Text("Prot: \(Fmt.numero(nutricionHoy.proteinas))/\(Int(almacen.ajustesNutricion.proteinasObjetivoG)) g")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            }
+            .tarjeta()
+        }
+    }
 
     private func tarjetaGimnasio(_ r: RutinaDia) -> some View {
         HStack(spacing: 14) {

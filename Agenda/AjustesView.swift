@@ -24,6 +24,8 @@ struct AjustesView: View {
                     LabeledContent("Eventos", value: "\(almacen.eventos.count)")
                     LabeledContent("Tareas pendientes", value: "\(almacen.tareas.filter { !$0.hecha }.count)")
                     LabeledContent("Tareas completadas", value: "\(almacen.tareas.filter { $0.hecha }.count)")
+                    LabeledContent("Movimientos de dinero", value: "\(almacen.movimientosDinero.count)")
+                    LabeledContent("Comidas registradas", value: "\(almacen.comidasNutricion.count)")
                 }
 
                 Section {
@@ -55,7 +57,7 @@ struct AjustesView: View {
                 } header: {
                     Text("Copia de seguridad")
                 } footer: {
-                    Text("La copia incluye agenda, tareas, gimnasio y ciclo. También está en la app Archivos, en «En mi iPhone» › Agenda. Guárdala en un sitio privado.")
+                    Text("La copia incluye agenda, tareas, gimnasio, ciclo, dinero y nutrición. También está en la app Archivos, en «En mi iPhone» › Agenda. Guárdala en un sitio privado.")
                 }
 
                 Section("Datos") {

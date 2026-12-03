@@ -1,12 +1,14 @@
 # Agenda – calendario, tareas, gimnasio y ciclo para iPhone
 
-App nativa (SwiftUI, iOS 16 o superior) con cinco pestañas y los ajustes en el engranaje de "Hoy":
+App nativa (SwiftUI, iOS 16 o superior) con siete secciones y los ajustes en el engranaje de "Hoy":
 
-- **Hoy**: resumen del día, progreso de tareas, agenda, vencidas, próximos eventos y el entreno que toca.
-- **Calendario**: vista mensual con puntos de colores y detalle del día.
+- **Hoy**: resumen del día, progreso de tareas, acceso directo a dinero y nutrición, agenda, vencidas, próximos eventos y el entreno que toca.
+- **Agenda (Calendario)**: vista mensual con puntos de colores y detalle del día.
 - **Tareas**: pendientes, hoy y hechas; categorías, búsqueda, subtareas, prioridad, fecha, hora y avisos.
 - **Gimnasio**: plan semanal (rutina por día, ejercicios, series, repeticiones, peso y descanso), plantillas, modo entrenamiento con temporizador de descanso e historial.
 - **Ciclo**: seguimiento de la regla, fases, ovulación, ventana fértil y probabilidad estimada de embarazo, registro diario y bloqueo con Face ID.
+- **Dinero**: control financiero estilo **Soldi** (gastos, ingresos, transferencias, múltiples carteras, categorías y subcategorías, presupuestos, movimientos recurrentes, recibos y gráficos) + **recuento de efectivo** por billetes y monedas.
+- **Nutrición**: contador de calorías, proteínas, grasas, carbohidratos, fibra, **11 vitaminas y 6 minerales** mediante **foto del plato** (estimación geométrica/volumétrica de gramos reales con IA Visión de Gemini o modo local offline con Apple Vision, basado en datos reales **USDA FoodData Central / BEDCA** y **VRN de la EFSA**), más escáner de código de barras (Open Food Facts).
 
 Todo se guarda en el propio iPhone. No hay cuentas, servidores ni conexión a internet.
 
@@ -91,17 +93,24 @@ open Agenda.xcodeproj
 
 ```
 project.yml              Definición del proyecto (XcodeGen)
-Config/Info.plist        Información de la app (incluye permiso de Face ID)
+Config/Info.plist        Información de la app (Face ID, cámara y galería)
 .github/workflows/       Compilación automática del .ipa
 Agenda/
   Models.swift           Eventos, tareas, categorías
   Gimnasio.swift         Rutinas, ejercicios, plantillas
   Ciclo.swift            Datos del ciclo y motor de predicción
+  Dinero.swift           Carteras, movimientos, presupuestos, monedas y arqueos
+  Nutricion.swift        Modelos nutricionales, micronutrientes y metas EFSA/ISSN
+  NutricionDB.swift      Tabla real USDA FoodData Central / BEDCA por 100 g
+  AnalizadorFotoComida.swift  Estimación por foto (Gemini Vision + Apple Vision + OpenFoodFacts)
   Almacen.swift          Guardado en disco, consultas, avisos y bloqueo
+  AlmacenFotos.swift     Almacenamiento local de fotos de comidas y tickets
   HoyView / CalendarioView / TareasView / AjustesView
   GimnasioView.swift     Plan semanal, modo entrenamiento, editor
   CicloView.swift        Anillo, calendario, registro diario, ajustes
+  DineroView.swift       Panel estilo Soldi, gráficos, presupuestos y conteo de efectivo
+  NutricionView.swift    Contador por foto, gramos, vitaminas/minerales y tendencia
   Editores.swift         Formularios de evento y tarea
   Components.swift       Tarjetas y piezas reutilizables
-  Theme.swift            Colores, fondo, formatos de fecha
+  Theme.swift            Colores, fondo, formatos de fecha, moneda y números
 ```

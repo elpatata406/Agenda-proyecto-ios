@@ -12,9 +12,19 @@ fileprivate struct CopiaDatos: Codable {
     var periodos: [Periodo] = []
     var registrosCiclo: [RegistroDia] = []
     var ajustesCiclo = AjustesCiclo()
+    var carteras: [Cartera] = Cartera.predeterminadas()
+    var movimientosDinero: [MovimientoDinero] = []
+    var categoriasDinero: [CategoriaDinero] = CategoriaDinero.predeterminadas
+    var presupuestosDinero: [PresupuestoDinero] = []
+    var arqueosCaja: [ArqueoCaja] = []
+    var ajustesDinero = AjustesDinero()
+    var comidasNutricion: [ComidaRegistrada] = []
+    var ajustesNutricion = AjustesNutricion()
 
     enum CodingKeys: String, CodingKey {
         case eventos, tareas, rutinas, entrenos, periodos, registrosCiclo, ajustesCiclo
+        case carteras, movimientosDinero, categoriasDinero, presupuestosDinero, arqueosCaja, ajustesDinero
+        case comidasNutricion, ajustesNutricion
     }
 }
 
@@ -29,11 +39,25 @@ extension CopiaDatos {
         periodos = try c.decodeIfPresent([Periodo].self, forKey: .periodos) ?? []
         registrosCiclo = try c.decodeIfPresent([RegistroDia].self, forKey: .registrosCiclo) ?? []
         ajustesCiclo = try c.decodeIfPresent(AjustesCiclo.self, forKey: .ajustesCiclo) ?? AjustesCiclo()
+
+        let carterasLeidas = try c.decodeIfPresent([Cartera].self, forKey: .carteras) ?? []
+        carteras = carterasLeidas.isEmpty ? Cartera.predeterminadas() : carterasLeidas
+        movimientosDinero = try c.decodeIfPresent([MovimientoDinero].self, forKey: .movimientosDinero) ?? []
+        let catsLeidas = try c.decodeIfPresent([CategoriaDinero].self, forKey: .categoriasDinero) ?? []
+        categoriasDinero = catsLeidas.isEmpty ? CategoriaDinero.predeterminadas : catsLeidas
+        presupuestosDinero = try c.decodeIfPresent([PresupuestoDinero].self, forKey: .presupuestosDinero) ?? []
+        arqueosCaja = try c.decodeIfPresent([ArqueoCaja].self, forKey: .arqueosCaja) ?? []
+        ajustesDinero = try c.decodeIfPresent(AjustesDinero.self, forKey: .ajustesDinero) ?? AjustesDinero()
+
+        comidasNutricion = try c.decodeIfPresent([ComidaRegistrada].self, forKey: .comidasNutricion) ?? []
+        ajustesNutricion = try c.decodeIfPresent(AjustesNutricion.self, forKey: .ajustesNutricion) ?? AjustesNutricion()
     }
 }
 
 @MainActor
 final class Almacen: ObservableObject {
+    @Published var pestana: PestanaApp = .hoy
+
     @Published private(set) var eventos: [Evento] = []
     @Published private(set) var tareas: [Tarea] = []
     @Published private(set) var rutinas: [RutinaDia] = []
@@ -41,6 +65,17 @@ final class Almacen: ObservableObject {
     @Published private(set) var periodos: [Periodo] = []
     @Published private(set) var registrosCiclo: [RegistroDia] = []
     @Published private(set) var ajustesCiclo = AjustesCiclo()
+
+    @Published private(set) var carteras: [Cartera] = Cartera.predeterminadas()
+    @Published private(set) var movimientosDinero: [MovimientoDinero] = []
+    @Published private(set) var categoriasDinero: [CategoriaDinero] = CategoriaDinero.predeterminadas
+    @Published private(set) var presupuestosDinero: [PresupuestoDinero] = []
+    @Published private(set) var arqueosCaja: [ArqueoCaja] = []
+    @Published private(set) var ajustesDinero = AjustesDinero()
+
+    @Published private(set) var comidasNutricion: [ComidaRegistrada] = []
+    @Published private(set) var ajustesNutricion = AjustesNutricion()
+
     @Published var cicloDesbloqueado = false
     @Published var estadoAvisos: UNAuthorizationStatus = .notDetermined
 
@@ -90,7 +125,15 @@ final class Almacen: ObservableObject {
             entrenos: entrenos,
             periodos: periodos,
             registrosCiclo: registrosCiclo,
-            ajustesCiclo: ajustesCiclo
+            ajustesCiclo: ajustesCiclo,
+            carteras: carteras,
+            movimientosDinero: movimientosDinero,
+            categoriasDinero: categoriasDinero,
+            presupuestosDinero: presupuestosDinero,
+            arqueosCaja: arqueosCaja,
+            ajustesDinero: ajustesDinero,
+            comidasNutricion: comidasNutricion,
+            ajustesNutricion: ajustesNutricion
         )
         do {
             let datos = try Almacen.codificador().encode(copia)
@@ -113,6 +156,14 @@ final class Almacen: ObservableObject {
         periodos = copia.periodos
         registrosCiclo = copia.registrosCiclo
         ajustesCiclo = copia.ajustesCiclo
+        carteras = copia.carteras
+        movimientosDinero = copia.movimientosDinero
+        categoriasDinero = copia.categoriasDinero
+        presupuestosDinero = copia.presupuestosDinero
+        arqueosCaja = copia.arqueosCaja
+        ajustesDinero = copia.ajustesDinero
+        comidasNutricion = copia.comidasNutricion
+        ajustesNutricion = copia.ajustesNutricion
     }
 
     func importar(_ datos: Data) throws {
@@ -345,6 +396,260 @@ final class Almacen: ObservableObject {
         cicloDesbloqueado = false
     }
 
+    // MARK: - Dinero (estilo Soldi + Arqueo de efectivo)
+
+    func saldoCartera(_ cartera: Cartera) -> Double {
+        var total = cartera.saldoInicial
+        for m in movimientosDinero {
+            switch m.tipo {
+            case .ingreso:
+                if m.carteraId == cartera.id { total += m.importe }
+            case .gasto:
+                if m.carteraId == cartera.id { total -= m.importe }
+            case .transferencia:
+                if m.carteraId == cartera.id { total -= m.importe }
+                if m.carteraDestinoId == cartera.id { total += m.importe }
+            }
+        }
+        return total
+    }
+
+    var saldoTotalDinero: Double {
+        carteras
+            .filter { !$0.archivada && $0.incluirEnTotal }
+            .reduce(0.0) { $0 + saldoCartera($1) }
+    }
+
+    func categoriaDinero(por id: String) -> CategoriaDinero {
+        categoriasDinero.first { $0.id == id }
+            ?? CategoriaDinero.predeterminadas.first { $0.id == id }
+            ?? CategoriaDinero(id: "g-otros", nombre: "Otros", tipo: .gasto, icono: "tag.fill", colorHex: 0x94A3B8)
+    }
+
+    func categoriasDinero(para tipo: TipoMovimiento) -> [CategoriaDinero] {
+        let tipoFiltro: TipoMovimiento = (tipo == .ingreso) ? .ingreso : .gasto
+        return categoriasDinero.filter { $0.tipo == tipoFiltro }
+    }
+
+    func movimientosEnPeriodo(_ periodo: PeriodoDinero, referencia: Date) -> [MovimientoDinero] {
+        let cal = Calendar.app
+        let lista: [MovimientoDinero]
+        switch periodo {
+        case .todo:
+            lista = movimientosDinero
+        case .semana:
+            guard let intervalo = cal.dateInterval(of: .weekOfYear, for: referencia) else { return [] }
+            lista = movimientosDinero.filter { intervalo.contains($0.fecha) }
+        case .mes:
+            guard let intervalo = cal.dateInterval(of: .month, for: referencia) else { return [] }
+            lista = movimientosDinero.filter { intervalo.contains($0.fecha) }
+        case .anio:
+            guard let intervalo = cal.dateInterval(of: .year, for: referencia) else { return [] }
+            lista = movimientosDinero.filter { intervalo.contains($0.fecha) }
+        }
+        return lista.sorted { $0.fecha > $1.fecha }
+    }
+
+    func resumenPeriodoDinero(_ periodo: PeriodoDinero, referencia: Date) -> (ingresos: Double, gastos: Double, neto: Double) {
+        let movs = movimientosEnPeriodo(periodo, referencia: referencia)
+        let ingresos = movs.filter { $0.tipo == .ingreso }.reduce(0.0) { $0 + $1.importe }
+        let gastos = movs.filter { $0.tipo == .gasto }.reduce(0.0) { $0 + $1.importe }
+        return (ingresos, gastos, ingresos - gastos)
+    }
+
+    func gastadoEnPresupuesto(_ p: PresupuestoDinero, referencia: Date = Date()) -> Double {
+        let intervalo = p.periodo.intervaloActual(referencia: referencia)
+        return movimientosDinero
+            .filter { mov in
+                mov.tipo == .gasto
+                    && intervalo.contains(mov.fecha)
+                    && (p.categoriaId == nil || mov.categoriaId == p.categoriaId)
+            }
+            .reduce(0.0) { $0 + $1.importe }
+    }
+
+    func alternarOcultarSaldos() {
+        ajustesDinero.ocultarSaldos.toggle()
+        confirmar()
+    }
+
+    func guardarCartera(_ cartera: Cartera) {
+        if let i = carteras.firstIndex(where: { $0.id == cartera.id }) {
+            carteras[i] = cartera
+        } else {
+            carteras.append(cartera)
+        }
+        confirmar()
+    }
+
+    func borrarCartera(_ cartera: Cartera) {
+        guard carteras.count > 1 else { return }
+        carteras.removeAll { $0.id == cartera.id }
+        confirmar()
+    }
+
+    func guardarCategoriaDinero(_ categoria: CategoriaDinero) {
+        if let i = categoriasDinero.firstIndex(where: { $0.id == categoria.id }) {
+            categoriasDinero[i] = categoria
+        } else {
+            categoriasDinero.append(categoria)
+        }
+        confirmar()
+    }
+
+    func guardarMovimiento(_ movimiento: MovimientoDinero) {
+        if let i = movimientosDinero.firstIndex(where: { $0.id == movimiento.id }) {
+            movimientosDinero[i] = movimiento
+        } else {
+            movimientosDinero.append(movimiento)
+        }
+        movimientosDinero.sort { $0.fecha > $1.fecha }
+        confirmar()
+    }
+
+    func borrarMovimiento(_ movimiento: MovimientoDinero) {
+        AlmacenFotos.borrar(movimiento.fotoRecibo)
+        movimientosDinero.removeAll { $0.id == movimiento.id }
+        confirmar()
+    }
+
+    func materializarMovimientosRecurrentes() {
+        let ahora = Date()
+        var huboCambios = false
+        var generados: [MovimientoDinero] = []
+
+        for idx in movimientosDinero.indices {
+            guard movimientosDinero[idx].frecuencia != .nunca else { continue }
+            var proxima = movimientosDinero[idx].proximaRepeticion
+                ?? movimientosDinero[idx].frecuencia.siguienteFecha(desde: movimientosDinero[idx].fecha)
+
+            var seguridad = 0
+            while let fechaToca = proxima, fechaToca <= ahora, seguridad < 24 {
+                seguridad += 1
+                var copia = movimientosDinero[idx]
+                copia.id = UUID()
+                copia.fecha = fechaToca
+                copia.frecuencia = .nunca
+                copia.proximaRepeticion = nil
+                copia.fotoRecibo = nil
+                copia.origenRecurrenteId = movimientosDinero[idx].id
+                generados.append(copia)
+                proxima = movimientosDinero[idx].frecuencia.siguienteFecha(desde: fechaToca)
+                movimientosDinero[idx].proximaRepeticion = proxima
+                huboCambios = true
+            }
+        }
+
+        if huboCambios {
+            movimientosDinero.append(contentsOf: generados)
+            movimientosDinero.sort { $0.fecha > $1.fecha }
+            confirmar()
+        }
+    }
+
+    func guardarPresupuesto(_ presupuesto: PresupuestoDinero) {
+        if let i = presupuestosDinero.firstIndex(where: { $0.id == presupuesto.id }) {
+            presupuestosDinero[i] = presupuesto
+        } else {
+            presupuestosDinero.append(presupuesto)
+        }
+        confirmar()
+    }
+
+    func borrarPresupuesto(_ presupuesto: PresupuestoDinero) {
+        presupuestosDinero.removeAll { $0.id == presupuesto.id }
+        confirmar()
+    }
+
+    func guardarArqueo(_ arqueo: ArqueoCaja, ajustarSaldo: Bool, cartera: Cartera?) {
+        arqueosCaja.insert(arqueo, at: 0)
+        if ajustarSaldo, let cartera = cartera, let diff = arqueo.diferencia, abs(diff) >= 0.01 {
+            let tipo: TipoMovimiento = diff > 0 ? .ingreso : .gasto
+            let mov = MovimientoDinero(
+                tipo: tipo,
+                importe: abs(diff),
+                fecha: arqueo.fecha,
+                titulo: "Ajuste arqueo de efectivo",
+                notas: arqueo.nota,
+                categoriaId: tipo == .ingreso ? "i-ajuste" : "g-ajuste",
+                subcategoria: "Arqueo de caja",
+                carteraId: cartera.id
+            )
+            movimientosDinero.append(mov)
+            movimientosDinero.sort { $0.fecha > $1.fecha }
+        }
+        confirmar()
+    }
+
+    func actualizarAjustesDinero(_ nuevos: AjustesDinero) {
+        ajustesDinero = nuevos
+        confirmar()
+    }
+
+    func exportarMovimientosCSV() -> URL? {
+        var lineas = ["Fecha,Tipo,Importe,Moneda,Concepto,Categoria,Subcategoria,Cartera,Notas"]
+        let iso = ISO8601DateFormatter()
+        for m in movimientosDinero.sorted(by: { $0.fecha > $1.fecha }) {
+            let cat = categoriaDinero(por: m.categoriaId).nombre
+            let cartera = carteras.first { $0.id == m.carteraId }?.nombre ?? ""
+            func esc(_ s: String) -> String {
+                "\"\(s.replacingOccurrences(of: "\"", with: "\"\""))\""
+            }
+            let fila = [
+                esc(iso.string(from: m.fecha)),
+                esc(m.tipo.nombre),
+                String(format: "%.2f", m.importe),
+                esc(ajustesDinero.moneda.codigo),
+                esc(m.titulo),
+                esc(cat),
+                esc(m.subcategoria),
+                esc(cartera),
+                esc(m.notas)
+            ].joined(separator: ",")
+            lineas.append(fila)
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("movimientos-agenda.csv")
+        do {
+            try lineas.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: - Nutrición (Fotos, gramos reales, macros y micronutrientes)
+
+    func comidasDelDia(_ dia: Date) -> [ComidaRegistrada] {
+        comidasNutricion
+            .filter { Calendar.app.isDate($0.fecha, inSameDayAs: dia) }
+            .sorted { $0.fecha < $1.fecha }
+    }
+
+    func totalesNutricion(en dia: Date) -> ValoresNutricionales {
+        comidasDelDia(dia).reduce(.cero) { $0 + $1.nutrientes }
+    }
+
+    func guardarComida(_ comida: ComidaRegistrada) {
+        if let i = comidasNutricion.firstIndex(where: { $0.id == comida.id }) {
+            comidasNutricion[i] = comida
+        } else {
+            comidasNutricion.append(comida)
+        }
+        comidasNutricion.sort { $0.fecha > $1.fecha }
+        confirmar()
+    }
+
+    func borrarComida(_ comida: ComidaRegistrada) {
+        AlmacenFotos.borrar(comida.fotoNombre)
+        comidasNutricion.removeAll { $0.id == comida.id }
+        confirmar()
+    }
+
+    func actualizarAjustesNutricion(_ nuevos: AjustesNutricion) {
+        ajustesNutricion = nuevos
+        confirmar()
+    }
+
     // MARK: - Datos de ejemplo
 
     func cargarEjemplo() {
@@ -374,12 +679,47 @@ final class Almacen: ObservableObject {
             Tarea(titulo: "Ideas para el fin de semana", prioridad: .baja, categoria: .ocio)
         ])
 
+        if movimientosDinero.isEmpty, let efectivo = carteras.first, let banco = carteras.dropFirst().first {
+            movimientosDinero.append(contentsOf: [
+                MovimientoDinero(tipo: .ingreso, importe: 1650, fecha: dia(-3), titulo: "Nómina", categoriaId: "i-nomina", subcategoria: "Salario", carteraId: banco.id),
+                MovimientoDinero(tipo: .gasto, importe: 42.80, fecha: dia(-1), titulo: "Compra semanal", categoriaId: "g-comida", subcategoria: "Supermercado", carteraId: banco.id),
+                MovimientoDinero(tipo: .gasto, importe: 4.50, fecha: hora(0, 9), titulo: "Café y tostada", categoriaId: "g-restaurante", subcategoria: "Comida fuera", carteraId: efectivo.id)
+            ])
+        }
+
+        if presupuestosDinero.isEmpty {
+            presupuestosDinero.append(
+                PresupuestoDinero(nombre: "Alimentación mensual", categoriaId: "g-comida", limite: 320, periodo: .mensual)
+            )
+        }
+
+        if comidasNutricion.isEmpty,
+           let pollo = NutricionDB.buscarPorClaveONombre(clave: "pollo_pechuga_plancha", nombre: ""),
+           let arroz = NutricionDB.buscarPorClaveONombre(clave: "arroz_blanco_cocido", nombre: ""),
+           let brocoli = NutricionDB.buscarPorClaveONombre(clave: "brocoli_cocido", nombre: ""),
+           let aceite = NutricionDB.buscarPorClaveONombre(clave: "aceite_oliva", nombre: "") {
+            let ejemploComida = ComidaRegistrada(
+                fecha: hora(0, 14),
+                tipo: .comida,
+                nombre: "Pollo plancha con arroz y brócoli",
+                origen: .manual,
+                ingredientes: [
+                    IngredienteComida(claveCatalogo: pollo.clave, nombre: pollo.nombre, estadoCoccion: pollo.estadoCoccion, gramos: 180, gramosMin: 160, gramosMax: 200, confianza: 1, dimensionesCm: pollo.descripcionPorcion, densidadGPorCm3: pollo.densidadGPorCm3, metodoCalculo: "Ejemplo USDA FoodData Central", por100g: pollo.por100g),
+                    IngredienteComida(claveCatalogo: arroz.clave, nombre: arroz.nombre, estadoCoccion: arroz.estadoCoccion, gramos: 160, gramosMin: 140, gramosMax: 180, confianza: 1, dimensionesCm: arroz.descripcionPorcion, densidadGPorCm3: arroz.densidadGPorCm3, metodoCalculo: "Ejemplo USDA FoodData Central", por100g: arroz.por100g),
+                    IngredienteComida(claveCatalogo: brocoli.clave, nombre: brocoli.nombre, estadoCoccion: brocoli.estadoCoccion, gramos: 140, gramosMin: 120, gramosMax: 160, confianza: 1, dimensionesCm: brocoli.descripcionPorcion, densidadGPorCm3: brocoli.densidadGPorCm3, metodoCalculo: "Ejemplo USDA FoodData Central", por100g: brocoli.por100g),
+                    IngredienteComida(claveCatalogo: aceite.clave, nombre: aceite.nombre, estadoCoccion: aceite.estadoCoccion, gramos: 10, gramosMin: 8, gramosMax: 12, confianza: 1, dimensionesCm: aceite.descripcionPorcion, densidadGPorCm3: aceite.densidadGPorCm3, metodoCalculo: "Ejemplo USDA FoodData Central", por100g: aceite.por100g)
+                ]
+            )
+            comidasNutricion.append(ejemploComida)
+        }
+
         confirmar()
     }
 
     // MARK: - Avisos (notificaciones locales)
 
     func arrancar() async {
+        materializarMovimientosRecurrentes()
         await actualizarEstadoAvisos()
         reprogramarAvisos()
     }
