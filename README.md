@@ -1,0 +1,107 @@
+# Agenda – calendario, tareas, gimnasio y ciclo para iPhone
+
+App nativa (SwiftUI, iOS 16 o superior) con cinco pestañas y los ajustes en el engranaje de "Hoy":
+
+- **Hoy**: resumen del día, progreso de tareas, agenda, vencidas, próximos eventos y el entreno que toca.
+- **Calendario**: vista mensual con puntos de colores y detalle del día.
+- **Tareas**: pendientes, hoy y hechas; categorías, búsqueda, subtareas, prioridad, fecha, hora y avisos.
+- **Gimnasio**: plan semanal (rutina por día, ejercicios, series, repeticiones, peso y descanso), plantillas, modo entrenamiento con temporizador de descanso e historial.
+- **Ciclo**: seguimiento de la regla, fases, ovulación, ventana fértil y probabilidad estimada de embarazo, registro diario y bloqueo con Face ID.
+
+Todo se guarda en el propio iPhone. No hay cuentas, servidores ni conexión a internet.
+
+---
+
+## Modo gimnasio
+
+1. Entra en **Gimnasio** y elige un día en la tira de la semana (L M X J V S D).
+2. Pulsa **Crear rutina**: nombre, ejercicios (elige de la lista o escribe el tuyo), series, repeticiones, peso y descanso. Puedes reordenar y borrar.
+3. También puedes marcar un día como **descanso** o cargar una **plantilla** desde el menú ⋯ (cuerpo completo, torso/pierna, empuje/tirón/pierna).
+4. **Empezar entrenamiento**: marca cada serie al terminarla, arranca el descanso automáticamente, ajusta el peso con + y −, y al terminar se guarda en el historial (duración, series y volumen). La pantalla no se apaga durante el entreno.
+
+## Ciclo
+
+1. Entra en **Ciclo** y pulsa **Añadir mi última regla** (cuantas más reglas anteriores añadas en el engranaje, mejores serán las predicciones).
+2. La app calcula tu ciclo medio, la próxima regla, la ovulación y la ventana fértil. Con dos o más reglas usa tus promedios.
+3. Toca un día del calendario para ver su fase y la probabilidad estimada, y pulsa **Registrar** para anotar flujo, síntomas, ánimo, relaciones **con o sin protección** y notas.
+4. Si registras relaciones sin protección en días de probabilidad media o alta, aparece un aviso con qué hacer si la regla se retrasa.
+5. En el engranaje del ciclo: ajustes de duración, **bloqueo con Face ID o código**, avisos discretos y borrado de datos.
+
+**Cómo se calcula:** ovulación = próxima regla menos la fase lútea (14 días por defecto); ventana fértil = los 6 días que terminan en la ovulación. La probabilidad por día sigue el patrón de estudios publicados (de ~10 % a 5 días de la ovulación hasta ~30 % en los días más fértiles).
+
+**Límites importantes:** es el método del calendario. La ovulación real varía de un mes a otro, incluso con ciclos regulares, así que **no sirve como método anticonceptivo** ni sustituye a un profesional sanitario. Solo el preservativo reduce además el riesgo de infecciones de transmisión sexual.
+
+---
+
+## Cómo conseguir el .ipa (sin Mac)
+
+GitHub compila la app por ti en un Mac en la nube. Es gratis.
+
+1. Crea una cuenta en https://github.com (si no tienes).
+2. Pulsa **New repository**, ponle un nombre (por ejemplo `agenda`) y créalo. Puede ser privado.
+3. Sube **todo el contenido de esta carpeta** al repositorio:
+   - **Add file → Upload files** y arrastra los archivos y carpetas.
+   - Asegúrate de que sube también la carpeta oculta `.github` (en Mac, `Cmd + Mayús + .` muestra los archivos ocultos).
+   - Si `.github` no se sube: **Add file → Create new file**, escribe como nombre `.github/workflows/build-ipa.yml` y pega el contenido de ese archivo.
+   - Si ya tenías una versión anterior, sube los archivos de nuevo y acepta sobrescribir.
+4. Ve a **Actions**. La compilación arranca sola (si no, "Compilar IPA" → **Run workflow**). Tarda unos 5 minutos.
+5. Cuando termine en verde, descarga `Agenda.ipa` desde **Releases** (barra lateral derecha) o desde **Artifacts → Agenda-ipa**.
+
+Si sale en rojo, abre el paso que falló, copia el error y pásamelo para corregirlo.
+
+### Si tienes un Mac con Xcode
+
+```
+brew install xcodegen
+xcodegen generate
+open Agenda.xcodeproj
+```
+
+---
+
+## Instalarla en el iPhone con Sideloadly
+
+1. **Windows**: instala iTunes e iCloud descargados de la web de Apple (no de la Microsoft Store). **Mac**: no hace falta nada más.
+2. Instala Sideloadly desde https://sideloadly.io
+3. Conecta el iPhone por cable, desbloquéalo y pulsa **Confiar**.
+4. Abre Sideloadly, arrastra `Agenda.ipa` y escribe tu Apple ID.
+5. Pulsa **Start** e introduce la contraseña.
+6. En el iPhone: **Ajustes → General → VPN y gestión de dispositivos** → tu Apple ID → **Confiar**.
+7. Activa **Ajustes → Privacidad y seguridad → Modo desarrollador** (aparece tras el primer intento de instalación; el iPhone se reinicia).
+8. Abre **Agenda**.
+
+### Cosas a tener en cuenta
+
+- Con un Apple ID gratuito la app **caduca a los 7 días**. Reinstala el mismo `.ipa` con el mismo Bundle ID y los datos se conservan.
+- Sideloadly tiene una opción de auto-actualización (ordenador encendido y en la misma wifi); revísala en su web.
+- Cuentas gratuitas: unas 3 apps activas y unos 10 identificadores de app por semana.
+- **Copias de seguridad**: Ajustes (engranaje de "Hoy") → Exportar copia. Incluye agenda, tareas, gimnasio y ciclo, así que guárdala en un sitio privado. Los datos también están en la app Archivos → En mi iPhone → Agenda.
+
+---
+
+## Personalizar
+
+- Nombre de la app: `Config/Info.plist` → `CFBundleDisplayName`.
+- Identificador: `project.yml` → `PRODUCT_BUNDLE_IDENTIFIER`.
+- Colores: `Agenda/Theme.swift`. Categorías: `Agenda/Models.swift`.
+- Ejercicios y plantillas: `Agenda/Gimnasio.swift`.
+- Icono: `Agenda/Assets.xcassets/AppIcon.appiconset/icon.png` (1024×1024).
+
+## Estructura
+
+```
+project.yml              Definición del proyecto (XcodeGen)
+Config/Info.plist        Información de la app (incluye permiso de Face ID)
+.github/workflows/       Compilación automática del .ipa
+Agenda/
+  Models.swift           Eventos, tareas, categorías
+  Gimnasio.swift         Rutinas, ejercicios, plantillas
+  Ciclo.swift            Datos del ciclo y motor de predicción
+  Almacen.swift          Guardado en disco, consultas, avisos y bloqueo
+  HoyView / CalendarioView / TareasView / AjustesView
+  GimnasioView.swift     Plan semanal, modo entrenamiento, editor
+  CicloView.swift        Anillo, calendario, registro diario, ajustes
+  Editores.swift         Formularios de evento y tarea
+  Components.swift       Tarjetas y piezas reutilizables
+  Theme.swift            Colores, fondo, formatos de fecha
+```

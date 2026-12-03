@@ -1,0 +1,56 @@
+name: Compilar IPA
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Instalar XcodeGen
+        run: brew install xcodegen
+
+      - name: Generar el proyecto de Xcode
+        run: xcodegen generate
+
+      - name: Compilar sin firmar
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project Agenda.xcodeproj \
+            -scheme Agenda \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Crear el archivo .ipa
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Agenda.app Payload/
+          zip -qry Agenda.ipa Payload
+
+      - name: Guardar el .ipa como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: Agenda-ipa
+          path: Agenda.ipa
+
+      - name: Publicar el .ipa en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Agenda (compilación ${{ github.run_number }})
+          files: Agenda.ipa
