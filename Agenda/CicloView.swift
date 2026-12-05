@@ -1,6 +1,14 @@
 import SwiftUI
+import Charts
 
 // MARK: - Utilidades
+
+struct PuntoProbabilidad: Identifiable {
+    let dia: Int
+    let porcentaje: Double
+    let nivel: NivelProbabilidad
+    var id: Int { dia }
+}
 
 struct FechaElegida: Identifiable {
     let fecha: Date
@@ -246,6 +254,7 @@ struct CicloView: View {
                 tarjetaCalendario(motor)
                 tarjetaDia(motor)
                 if motor.hayDatos {
+                    tarjetaGrafica(motor)
                     tarjetaEstadisticas(motor)
                 }
                 tarjetaAviso
@@ -271,7 +280,7 @@ struct CicloView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .foregroundStyle(Color.white)
-                    .background(Theme.gradienteCiclo, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .vidrioTinte(Theme.rosa, en: RoundedRectangle(cornerRadius: 16, style: .continuous), interactivo: true)
             }
             .buttonStyle(.plain)
         }
@@ -303,18 +312,12 @@ struct CicloView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity)
-        .background(
-            ZStack {
-                Color(.secondarySystemGroupedBackground)
-                Theme.gradienteCiclo.opacity(0.14)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-        )
-        .shadow(color: Theme.rosa.opacity(0.18), radius: 14, x: 0, y: 8)
+        .vidrioTinte(Theme.rosa.opacity(0.28), en: RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
 
     private func heroNormal(_ motor: MotorCiclo, _ c: MotorCiclo.Contexto) -> some View {
-        let nivel = motor.nivel(hoy) ?? .muyBaja
+        let prob = motor.probabilidad(hoy) ?? ProbabilidadDia(fraccion: 0.01)
+        let nivel = prob.nivel
         let tipo = motor.tipoDia(hoy)
         let posOvulacion = motor.dias(c.inicio, c.ovulacion)
 
@@ -340,12 +343,17 @@ struct CicloView: View {
                 Circle()
                     .fill(nivel.color)
                     .frame(width: 10, height: 10)
-                Text("Probabilidad de embarazo: \(nivel.nombre.lowercased())")
+                Text("Hoy: \(prob.etiqueta) de probabilidad de embarazo")
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(nivel.color.opacity(0.14), in: Capsule())
+
+            Text(nivel.detalle)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
 
             HStack(spacing: 10) {
                 datoResumen(titulo: "Próxima regla", valor: textoRegla(motor), icono: "drop.fill", color: Theme.rosa)
@@ -434,7 +442,7 @@ struct CicloView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 13)
                     .foregroundStyle(Color.white)
-                    .background(Theme.gradienteCiclo, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .vidrioTinte(Theme.rosa, en: RoundedRectangle(cornerRadius: 14, style: .continuous), interactivo: true)
             }
             .buttonStyle(.plain)
 
@@ -454,13 +462,13 @@ struct CicloView: View {
 
     // MARK: - Relaciones sin protección recientes
 
-    private func relacionesRecientes(_ motor: MotorCiclo) -> [(dia: Date, nivel: NivelProbabilidad)] {
-        var resultado: [(dia: Date, nivel: NivelProbabilidad)] = []
+    private func relacionesRecientes(_ motor: MotorCiclo) -> [(dia: Date, prob: ProbabilidadDia)] {
+        var resultado: [(dia: Date, prob: ProbabilidadDia)] = []
         for r in almacen.registrosCiclo where r.sexoSinProteccion {
             let transcurridos = motor.dias(r.dia, hoy)
             let reglaDespues = motor.inicios.contains { $0 > r.dia }
-            if transcurridos >= 0 && transcurridos <= 14 && !reglaDespues, let n = motor.nivel(r.dia) {
-                resultado.append((dia: r.dia, nivel: n))
+            if transcurridos >= 0 && transcurridos <= 14 && !reglaDespues, let p = motor.probabilidad(r.dia) {
+                resultado.append((dia: r.dia, prob: p))
             }
         }
         return resultado.sorted { $0.dia > $1.dia }
@@ -480,13 +488,13 @@ struct CicloView: View {
                 ForEach(Array(relaciones.prefix(3).enumerated()), id: \.offset) { _, r in
                     HStack(alignment: .top, spacing: 8) {
                         Circle()
-                            .fill(r.nivel.color)
+                            .fill(r.prob.nivel.color)
                             .frame(width: 9, height: 9)
                             .padding(.top, 5)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(Fmt.diaCorto.string(from: r.dia).primeraMayuscula): probabilidad \(r.nivel.nombre.lowercased())")
+                            Text("\(Fmt.diaCorto.string(from: r.dia).primeraMayuscula): \(r.prob.etiqueta) de probabilidad de embarazo")
                                 .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                            Text(r.nivel.detalle)
+                            Text(r.prob.nivel.detalle)
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -650,7 +658,7 @@ struct CicloView: View {
 
     private func tarjetaDia(_ motor: MotorCiclo) -> some View {
         let tipo = motor.tipoDia(seleccionado)
-        let nivel = motor.nivel(seleccionado)
+        let prob = motor.probabilidad(seleccionado)
         let registro = almacen.registroCiclo(en: seleccionado)
 
         return VStack(alignment: .leading, spacing: 12) {
@@ -670,14 +678,26 @@ struct CicloView: View {
             if tipo != .sinDatos {
                 HStack(spacing: 8) {
                     Etiqueta(texto: tipo.nombre, icono: "circle.fill", color: tipo.color)
-                    if let n = nivel {
-                        Etiqueta(texto: "Embarazo: \(n.nombre.lowercased())", icono: "heart.fill", color: n.color)
-                    }
                 }
-                if let n = nivel {
-                    Text(n.detalle)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                if let p = prob {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(p.etiqueta)
+                                .font(.system(size: 32, weight: .bold, design: .rounded))
+                                .foregroundStyle(p.nivel.color)
+                            Text("de probabilidad de embarazo")
+                                .font(.system(.footnote, design: .rounded).weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(p.nivel.detalle)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if tipo == .retraso {
+                            Text("Tu regla se esperaba antes de esta fecha, así que este valor es solo orientativo.")
+                                .font(.caption)
+                                .foregroundStyle(Color.orange)
+                        }
+                    }
                 }
             }
 
@@ -721,6 +741,75 @@ struct CicloView: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
+        }
+    }
+
+    // MARK: - Gráfica de probabilidad por día
+
+    private func contextoSeleccionado(_ motor: MotorCiclo) -> MotorCiclo.Contexto? {
+        if case .ciclo(let c) = motor.ubicar(seleccionado) {
+            return c
+        }
+        return nil
+    }
+
+    private func puntosDelCiclo(_ motor: MotorCiclo, _ c: MotorCiclo.Contexto) -> [PuntoProbabilidad] {
+        var puntos: [PuntoProbabilidad] = []
+        let total = max(1, min(c.longitud, 60))
+        for d in 1...total {
+            let fecha = motor.sumar(c.inicio, d - 1)
+            let p = motor.probabilidad(fecha) ?? ProbabilidadDia(fraccion: 0)
+            puntos.append(PuntoProbabilidad(dia: d, porcentaje: p.porcentaje, nivel: p.nivel))
+        }
+        return puntos
+    }
+
+    @ViewBuilder
+    private func tarjetaGrafica(_ motor: MotorCiclo) -> some View {
+        if let c = contextoSeleccionado(motor) {
+            let puntos = puntosDelCiclo(motor, c)
+            let diaSel = c.diaDelCiclo
+            let tope = max(20.0, (puntos.map { $0.porcentaje }.max() ?? 0) * 1.2)
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Probabilidad por día")
+                        .font(.system(.headline, design: .rounded))
+                    Spacer()
+                    Text("Ciclo del \(Fmt.diaMes.string(from: c.inicio))")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Chart(puntos) { punto in
+                    BarMark(
+                        x: .value("Día del ciclo", punto.dia),
+                        y: .value("Probabilidad", punto.porcentaje)
+                    )
+                    .foregroundStyle(punto.nivel.color)
+                    .opacity(punto.dia == diaSel ? 1.0 : 0.5)
+                }
+                .chartYScale(domain: 0.0...tope)
+                .chartXAxis {
+                    AxisMarks(values: .automatic(desiredCount: 7))
+                }
+                .chartYAxis {
+                    AxisMarks(values: .automatic(desiredCount: 3)) { valor in
+                        AxisGridLine()
+                        AxisValueLabel {
+                            if let v = valor.as(Double.self) {
+                                Text("\(Int(v)) %")
+                            }
+                        }
+                    }
+                }
+                .frame(height: 150)
+
+                Text("Barra resaltada: día \(diaSel) del ciclo. Porcentaje aproximado de embarazo por una relación sin protección ese día. Con la ovulación confirmada (por ejemplo, con test de LH) el pico puede acercarse al 30 %.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .tarjeta()
         }
     }
 
@@ -783,7 +872,7 @@ struct CicloView: View {
             Label("Importante", systemImage: "info.circle.fill")
                 .font(.system(.subheadline, design: .rounded).weight(.bold))
                 .foregroundStyle(Color.secondary)
-            Text("Las fechas y probabilidades son estimaciones basadas en la duración de tus ciclos anteriores (método del calendario). La ovulación real puede cambiar de un mes a otro, incluso con ciclos regulares, y es posible quedarse embarazada fuera de la ventana fértil prevista. Esta app no es un método anticonceptivo ni un producto sanitario. El preservativo es el único método que además reduce el riesgo de infecciones de transmisión sexual. Si tienes dudas, retrasos frecuentes, dolor intenso o ciclos muy irregulares, consulta con un profesional sanitario.")
+            Text("Las fechas y los porcentajes son estimaciones basadas en la duración de tus ciclos anteriores (método del calendario). El porcentaje de cada día es la probabilidad aproximada de embarazo por una relación sin protección ese día; parte de las cifras del estudio de Wilcox y cols. (NEJM, 1995) ajustadas a la incertidumbre de tu ovulación prevista. La ovulación real puede cambiar de un mes a otro, incluso con ciclos regulares, y es posible quedarse embarazada fuera de la ventana fértil prevista. Esta app no es un método anticonceptivo ni un producto sanitario. El preservativo es el único método que además reduce el riesgo de infecciones de transmisión sexual. Si tienes dudas, retrasos frecuentes, dolor intenso o ciclos muy irregulares, consulta con un profesional sanitario.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -815,7 +904,7 @@ struct PantallaBloqueo: View {
                     .padding(.horizontal, 28)
                     .padding(.vertical, 14)
                     .foregroundStyle(Color.white)
-                    .background(Theme.gradienteCiclo, in: Capsule())
+                    .vidrioTinte(Theme.rosa, en: Capsule(), interactivo: true)
             }
             .buttonStyle(.plain)
         }
@@ -905,8 +994,8 @@ struct EditorDiaCiclo: View {
                 Section {
                     Toggle("Con protección", isOn: $registro.sexoProtegido)
                     Toggle("Sin protección", isOn: $registro.sexoSinProteccion)
-                    if registro.sexoSinProteccion, let n = almacen.motorCiclo.nivel(dia) {
-                        Text("Según tu ciclo, la probabilidad de embarazo ese día es \(n.nombre.lowercased()). \(n.detalle)")
+                    if registro.sexoSinProteccion, let p = almacen.motorCiclo.probabilidad(dia) {
+                        Text("Según tu ciclo, ese día la probabilidad de embarazo es del \(p.etiqueta). \(p.nivel.detalle)")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }

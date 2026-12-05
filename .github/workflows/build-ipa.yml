@@ -15,6 +15,11 @@ jobs:
       - name: Descargar el código
         uses: actions/checkout@v4
 
+      - name: Mostrar versión de Xcode
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
       - name: Instalar XcodeGen
         run: brew install xcodegen
 

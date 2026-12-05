@@ -568,7 +568,7 @@ struct AjustesNutricion: Codable, Hashable {
     var carbosMetaPersonalizada: Double = 250
     var grasasMetaPersonalizada: Double = 75
     var claveGemini = ""
-    var modeloGemini = "gemini-2.5-flash"
+    var modeloGemini = ModeloGemini.automatico
 
     enum CodingKeys: String, CodingKey {
         case sexo, edad, pesoKg, alturaCm, actividad, objetivo
@@ -626,6 +626,6 @@ extension AjustesNutricion {
         carbosMetaPersonalizada = try c.decodeIfPresent(Double.self, forKey: .carbosMetaPersonalizada) ?? 250
         grasasMetaPersonalizada = try c.decodeIfPresent(Double.self, forKey: .grasasMetaPersonalizada) ?? 75
         claveGemini = try c.decodeIfPresent(String.self, forKey: .claveGemini) ?? ""
-        modeloGemini = try c.decodeIfPresent(String.self, forKey: .modeloGemini) ?? "gemini-2.5-flash"
+        modeloGemini = ModeloGemini.normalizar(try c.decodeIfPresent(String.self, forKey: .modeloGemini))
     }
 }

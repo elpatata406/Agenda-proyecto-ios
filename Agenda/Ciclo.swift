@@ -210,15 +210,39 @@ enum NivelProbabilidad: Int, Comparable {
         }
     }
 
-    /// Orientación aproximada por acto, según estudios con ovulación medida en laboratorio.
+    /// Texto que acompaña siempre al porcentaje del día.
     var detalle: String {
         switch self {
-        case .muyBaja: return "Muy baja, pero nunca es cero."
-        case .baja: return "Baja, aunque no es imposible."
-        case .media: return "Alrededor de un 10 %: es el primer día de la ventana fértil."
-        case .alta: return "Entre un 10 y un 20 % aproximadamente."
-        case .muyAlta: return "Hasta un 30 % aproximadamente: son los días de mayor fertilidad."
+        case .muyBaja: return "Probabilidad muy baja: estás lejos de la ovulación prevista."
+        case .baja: return "Probabilidad baja: la ovulación queda algo lejos, aunque puede adelantarse o retrasarse unos días."
+        case .media: return "Probabilidad media: estás cerca de la ventana fértil."
+        case .alta: return "Probabilidad alta: estás dentro de la ventana fértil."
+        case .muyAlta: return "Probabilidad muy alta: son tus días de máxima fertilidad."
         }
+    }
+
+    /// Nivel según el porcentaje estimado (fracción entre 0 y 1).
+    static func desde(fraccion: Double) -> NivelProbabilidad {
+        switch fraccion {
+        case 0.12...: return .muyAlta
+        case 0.08..<0.12: return .alta
+        case 0.04..<0.08: return .media
+        case 0.015..<0.04: return .baja
+        default: return .muyBaja
+        }
+    }
+}
+
+/// Porcentaje estimado de embarazo por una relación sin protección en un día concreto.
+struct ProbabilidadDia {
+    let fraccion: Double
+
+    var porcentaje: Double { fraccion * 100 }
+    var nivel: NivelProbabilidad { NivelProbabilidad.desde(fraccion: fraccion) }
+
+    /// "15 %" (o "< 1 %" cuando es inferior al uno por ciento).
+    var etiqueta: String {
+        porcentaje < 1 ? "< 1 %" : "\(Int(porcentaje.rounded())) %"
     }
 }
 
@@ -473,24 +497,64 @@ struct MotorCiclo {
         }
     }
 
-    /// Probabilidad de embarazo según la distancia a la ovulación prevista.
-    func nivel(_ dia: Date) -> NivelProbabilidad? {
+    // MARK: Probabilidad de embarazo por día
+
+    /// Probabilidad de concepción según el día de la relación respecto a la ovulación real
+    /// (Wilcox, Weinberg y Baird, NEJM 1995, tabla 1). Solo hay riesgo en los 6 días que terminan en la ovulación.
+    private static let probabilidadSegunOvulacion: [Int: Double] = [
+        -5: 0.10, -4: 0.16, -3: 0.14, -2: 0.27, -1: 0.31, 0: 0.33
+    ]
+
+    /// Incertidumbre (desviación típica, en días) de la ovulación prevista por calendario.
+    /// Cuantos más ciclos regulares registres, menor es.
+    var incertidumbreOvulacion: Double {
+        let l = longitudesValidas
+        guard l.count >= 3 else { return l.isEmpty ? 3.5 : 3.0 }
+        let media = Double(l.reduce(0, +)) / Double(l.count)
+        var suma = 0.0
+        for v in l {
+            suma += (Double(v) - media) * (Double(v) - media)
+        }
+        let varianzaCiclos = suma / Double(l.count - 1)
+        // 2,25 = variabilidad típica de la fase lútea (±1,5 días)
+        let total = (varianzaCiclos + 2.25).squareRoot()
+        return min(6.0, max(2.5, total))
+    }
+
+    /// Combina la tabla del estudio con la incertidumbre de la ovulación prevista.
+    private func probabilidadCombinada(desfase: Int) -> Double {
+        let sigma = incertidumbreOvulacion
+        let radio = 14
+        var pesos: [Double] = []
+        var suma = 0.0
+        for j in -radio...radio {
+            let w = exp(-Double(j * j) / (2.0 * sigma * sigma))
+            pesos.append(w)
+            suma += w
+        }
+        var total = 0.0
+        for (indice, w) in pesos.enumerated() {
+            let j = indice - radio
+            let p = MotorCiclo.probabilidadSegunOvulacion[desfase - j] ?? 0
+            total += (w / suma) * p
+        }
+        return total
+    }
+
+    /// Porcentaje estimado de embarazo por una relación sin protección ese día.
+    func probabilidad(_ dia: Date) -> ProbabilidadDia? {
         switch ubicar(dia) {
         case .sinDatos:
             return nil
         case .retraso:
-            return .muyBaja
+            return ProbabilidadDia(fraccion: 0.01)
         case .ciclo(let c):
             let desfase = dias(c.ovulacion, Calendar.app.startOfDay(for: dia))
-            switch desfase {
-            case -2...0: return .muyAlta
-            case -4 ... -3: return .alta
-            case -5: return .media
-            case -6, 1: return .baja
-            default:
-                if irregular && desfase >= -9 && desfase <= 3 { return .baja }
-                return .muyBaja
-            }
+            return ProbabilidadDia(fraccion: probabilidadCombinada(desfase: desfase))
         }
+    }
+
+    func nivel(_ dia: Date) -> NivelProbabilidad? {
+        probabilidad(dia)?.nivel
     }
 }

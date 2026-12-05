@@ -128,7 +128,7 @@ struct GimnasioView: View {
         .foregroundStyle(Color.white)
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.gradienteGym, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .vidrioTinte(Theme.naranja, en: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .shadow(color: Theme.naranja.opacity(0.35), radius: 14, x: 0, y: 8)
     }
 
@@ -247,7 +247,7 @@ struct GimnasioView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
                         .foregroundStyle(Color.white)
-                        .background(Theme.gradienteGym, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .vidrioTinte(Theme.naranja, en: RoundedRectangle(cornerRadius: 14, style: .continuous), interactivo: true)
                 }
                 .buttonStyle(.plain)
 
@@ -308,7 +308,7 @@ struct GimnasioView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
                         .foregroundStyle(Color.white)
-                        .background(Theme.gradienteGym, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .vidrioTinte(Theme.naranja, en: RoundedRectangle(cornerRadius: 16, style: .continuous), interactivo: true)
                 }
                 .buttonStyle(.plain)
 
@@ -452,7 +452,7 @@ struct EntrenamientoView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                             .foregroundStyle(Color.white)
-                            .background(Theme.gradienteGym, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .vidrioTinte(Theme.naranja, en: RoundedRectangle(cornerRadius: 16, style: .continuous), interactivo: true)
                     }
                     .buttonStyle(.plain)
                     .disabled(seriesHechas == 0)
@@ -526,7 +526,7 @@ struct EntrenamientoView: View {
         }
         .foregroundStyle(Color.white)
         .padding(18)
-        .background(Theme.gradienteGym, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .vidrioTinte(Theme.naranja, en: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .shadow(color: Theme.naranja.opacity(0.35), radius: 14, x: 0, y: 8)
     }
 

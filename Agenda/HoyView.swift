@@ -142,7 +142,7 @@ struct HoyView: View {
                             .font(.caption)
                             .foregroundStyle(Color.white)
                             .padding(5)
-                            .background(Theme.gradienteNutricion, in: Circle())
+                            .vidrioTinte(Theme.nutricion, en: Circle(), interactivo: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -172,7 +172,7 @@ struct HoyView: View {
                 .font(.system(size: 22))
                 .foregroundStyle(Color.white)
                 .frame(width: 48, height: 48)
-                .background(Theme.gradienteGym, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .vidrioTinte(Theme.naranja, en: RoundedRectangle(cornerRadius: 14, style: .continuous), interactivo: true)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Hoy toca: \(r.nombre.isEmpty ? "entrenamiento" : r.nombre)")
                     .font(.system(.subheadline, design: .rounded).weight(.bold))
@@ -189,7 +189,7 @@ struct HoyView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
                     .foregroundStyle(Color.white)
-                    .background(Theme.gradienteGym, in: Capsule())
+                    .vidrioTinte(Theme.naranja, en: Capsule(), interactivo: true)
             }
             .buttonStyle(.plain)
         }
@@ -224,7 +224,7 @@ struct HoyView: View {
         .foregroundStyle(Color.white)
         .padding(18)
         .frame(maxWidth: .infinity)
-        .background(Theme.gradiente, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .vidrioTinte(Theme.accent, en: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .shadow(color: Theme.accent.opacity(0.35), radius: 14, x: 0, y: 8)
     }
 

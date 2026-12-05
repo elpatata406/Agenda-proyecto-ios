@@ -16,6 +16,8 @@ extension Color {
 
 enum Theme {
     static let accent = Color(hex: 0x6C5CE7)
+    /// Relleno translúcido para piezas dentro de una tarjeta de vidrio (campos, fichas...).
+    static let fondoInterior = Color.primary.opacity(0.07)
     static let cielo = Color(hex: 0x4DA3FF)
 
     static let gradiente = LinearGradient(
@@ -196,36 +198,142 @@ func plural(_ n: Int, _ uno: String, _ varios: String) -> String {
     "\(n) \(n == 1 ? uno : varios)"
 }
 
-// MARK: - Fondo y tarjetas
+// MARK: - Liquid Glass (iOS 26) con alternativa translúcida para versiones anteriores
 
-struct FondoApp: View {
-    var body: some View {
-        ZStack {
-            Color(.systemGroupedBackground)
-            Circle()
-                .fill(Theme.accent.opacity(0.18))
-                .frame(width: 320, height: 320)
-                .blur(radius: 70)
-                .offset(x: -140, y: -300)
-            Circle()
-                .fill(Theme.cielo.opacity(0.14))
-                .frame(width: 300, height: 300)
-                .blur(radius: 70)
-                .offset(x: 160, y: 300)
-        }
+/// Color de ambiente de la pestaña actual: tiñe el fondo y cambia con cada sección.
+private struct ColorAmbienteKey: EnvironmentKey {
+    static let defaultValue: Color = Theme.accent
+}
+
+extension EnvironmentValues {
+    var colorAmbiente: Color {
+        get { self[ColorAmbienteKey.self] }
+        set { self[ColorAmbienteKey.self] = newValue }
     }
 }
+
+/// Fondo colorido sobre el que el vidrio refracta la luz.
+struct FondoApp: View {
+    @Environment(\.colorScheme) private var esquema
+    @Environment(\.colorAmbiente) private var ambiente
+
+    var body: some View {
+        let oscuro = esquema == .dark
+
+        ZStack {
+            LinearGradient(
+                colors: oscuro
+                    ? [Color(hex: 0x070A18), Color(hex: 0x10162E), Color(hex: 0x0A1226)]
+                    : [Color(hex: 0xF4F6FF), Color(hex: 0xEAF1FF), Color(hex: 0xF7F0FF)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            Circle()
+                .fill(ambiente.opacity(oscuro ? 0.55 : 0.38))
+                .frame(width: 360, height: 360)
+                .blur(radius: 90)
+                .offset(x: -150, y: -300)
+            Circle()
+                .fill(Theme.cielo.opacity(oscuro ? 0.40 : 0.30))
+                .frame(width: 320, height: 320)
+                .blur(radius: 90)
+                .offset(x: 170, y: -60)
+            Circle()
+                .fill(Theme.lila.opacity(oscuro ? 0.40 : 0.28))
+                .frame(width: 340, height: 340)
+                .blur(radius: 90)
+                .offset(x: -130, y: 300)
+            Circle()
+                .fill(Theme.turquesa.opacity(oscuro ? 0.28 : 0.20))
+                .frame(width: 260, height: 260)
+                .blur(radius: 80)
+                .offset(x: 160, y: 380)
+        }
+        .drawingGroup()
+    }
+}
+
+/// Vidrio para iOS anteriores a 26: material translúcido, brillo en el borde y sombra suave.
+struct VidrioClasico<S: Shape>: ViewModifier {
+    let forma: S
+    let tinte: Color?
+    @Environment(\.colorScheme) private var esquema
+
+    func body(content: Content) -> some View {
+        let oscuro = esquema == .dark
+
+        content
+            .background {
+                ZStack {
+                    forma.fill(.ultraThinMaterial)
+                    if let tinte = tinte {
+                        forma.fill(tinte.opacity(0.62))
+                    }
+                    forma.fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(oscuro ? 0.10 : 0.35), Color.white.opacity(0.02)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+            }
+            .overlay {
+                forma.stroke(
+                    LinearGradient(
+                        colors: [
+                            Color.white.opacity(oscuro ? 0.55 : 0.9),
+                            Color.white.opacity(0.05),
+                            Color.white.opacity(oscuro ? 0.25 : 0.5)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 1
+                )
+            }
+            .shadow(color: Color.black.opacity(oscuro ? 0.35 : 0.12), radius: 14, x: 0, y: 8)
+    }
+}
+
+extension View {
+    /// Panel de vidrio líquido (iOS 26) o material translúcido en versiones anteriores.
+    @ViewBuilder
+    func vidrio<S: Shape>(en forma: S) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular, in: forma)
+        } else {
+            self.modifier(VidrioClasico(forma: forma, tinte: nil))
+        }
+        #else
+        self.modifier(VidrioClasico(forma: forma, tinte: nil))
+        #endif
+    }
+
+    /// Vidrio líquido teñido de un color (botones destacados y cabeceras).
+    @ViewBuilder
+    func vidrioTinte<S: Shape>(_ color: Color, en forma: S, interactivo: Bool = false) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) {
+            self.glassEffect(.regular.tint(color).interactive(interactivo), in: forma)
+        } else {
+            self.modifier(VidrioClasico(forma: forma, tinte: color))
+        }
+        #else
+        self.modifier(VidrioClasico(forma: forma, tinte: color))
+        #endif
+    }
+}
+
+// MARK: - Tarjetas y fondo
 
 struct EstiloTarjeta: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                Color(.secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-            )
-            .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 3)
+            .vidrio(en: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 

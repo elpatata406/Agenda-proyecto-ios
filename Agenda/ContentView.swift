@@ -24,9 +24,10 @@ struct ContentView: View {
                 NutricionView()
             }
         }
+        .environment(\.colorAmbiente, almacen.pestana.colorActivo)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !tecladoVisible {
-                barraPestanas
+                BarraPestanasVidrio(seleccion: $almacen.pestana)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
@@ -36,42 +37,59 @@ struct ContentView: View {
             tecladoVisible = false
         }
     }
+}
 
-    private var barraPestanas: some View {
-        VStack(spacing: 0) {
-            Divider().opacity(0.4)
-            HStack(spacing: 2) {
-                ForEach(PestanaApp.allCases) { p in
-                    let activa = almacen.pestana == p
-                    Button {
-                        withAnimation(.easeInOut(duration: 0.16)) {
-                            almacen.pestana = p
-                        }
-                    } label: {
-                        VStack(spacing: 3) {
-                            Image(systemName: p.icono)
-                                .font(.system(size: 18, weight: activa ? .semibold : .regular))
-                                .frame(height: 22)
-                            Text(p.titulo)
-                                .font(.system(size: 10, weight: activa ? .bold : .medium, design: .rounded))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.75)
-                        }
-                        .foregroundStyle(activa ? p.colorActivo : Color.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(
-                            activa ? p.colorActivo.opacity(0.11) : Color.clear,
-                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        )
-                    }
-                    .buttonStyle(.plain)
+/// Barra de pestañas flotante de vidrio líquido, con una "píldora" que se desliza hasta la pestaña activa.
+struct BarraPestanasVidrio: View {
+    @Binding var seleccion: PestanaApp
+    @Namespace private var espacio
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(PestanaApp.allCases) { pestana in
+                boton(pestana)
+            }
+        }
+        .padding(5)
+        .vidrio(en: Capsule())
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+    }
+
+    private func boton(_ pestana: PestanaApp) -> some View {
+        let activa = seleccion == pestana
+
+        return Button {
+            guard seleccion != pestana else { return }
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.78)) {
+                seleccion = pestana
+            }
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: pestana.icono)
+                    .font(.system(size: 18, weight: activa ? .semibold : .regular))
+                    .scaleEffect(activa ? 1.1 : 1.0)
+                    .frame(height: 22)
+                Text(pestana.titulo)
+                    .font(.system(size: 10, weight: activa ? .bold : .medium, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .foregroundStyle(activa ? pestana.colorActivo : Color.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background {
+                if activa {
+                    Capsule()
+                        .fill(pestana.colorActivo.opacity(0.20))
+                        .overlay(Capsule().stroke(pestana.colorActivo.opacity(0.40), lineWidth: 1))
+                        .matchedGeometryEffect(id: "pildora", in: espacio)
                 }
             }
-            .padding(.horizontal, 6)
-            .padding(.top, 5)
-            .padding(.bottom, 4)
+            .contentShape(Capsule())
         }
-        .background(.ultraThinMaterial)
+        .buttonStyle(.plain)
     }
 }

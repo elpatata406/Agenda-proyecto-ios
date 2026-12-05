@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import Charts
 import PhotosUI
 
@@ -120,7 +121,7 @@ struct NutricionView: View {
                 case .editarComida(let comida):
                     EditorComidaView(comida: comida, esNueva: false, abrirBuscadorAlInicio: false)
                 case .ajustes:
-                    AjustesNutricionSheet()
+                    AjustesNutricionSheet(inicial: almacen.ajustesNutricion)
                 }
             }
             .overlay {
@@ -281,7 +282,7 @@ struct NutricionView: View {
         }
         .foregroundStyle(Color.white)
         .padding(18)
-        .background(Theme.gradienteNutricion, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .vidrioTinte(Theme.nutricion, en: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .shadow(color: Theme.nutricion.opacity(0.32), radius: 14, x: 0, y: 8)
     }
 
@@ -322,7 +323,7 @@ struct NutricionView: View {
                         .font(.system(size: 24, weight: .semibold))
                         .foregroundStyle(Color.white)
                         .frame(width: 48, height: 48)
-                        .background(Theme.gradienteNutricion, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .vidrioTinte(Theme.nutricion, en: RoundedRectangle(cornerRadius: 14, style: .continuous), interactivo: true)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Analizar comida con foto")
@@ -378,7 +379,7 @@ struct NutricionView: View {
                 Image(systemName: tieneGemini ? "sparkles" : "iphone")
                     .foregroundStyle(tieneGemini ? Theme.nutricion : Color.orange)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(tieneGemini ? "IA Visión activa (\(meta.modeloGemini))" : "Modo local offline (Apple Vision + USDA)")
+                    Text(tieneGemini ? "IA Visión activa (\(ModeloGemini.nombreCorto(meta.modeloGemini)))" : "Modo local offline (Apple Vision + USDA)")
                         .font(.system(.caption, design: .rounded).weight(.bold))
                         .foregroundStyle(.primary)
                     Text(tieneGemini
@@ -826,7 +827,7 @@ struct AnalizadorFotoSheet: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 200)
-                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             }
 
             HStack(spacing: 10) {
@@ -839,7 +840,7 @@ struct AnalizadorFotoSheet: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
                             .foregroundStyle(Color.white)
-                            .background(Theme.gradienteNutricion, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .vidrioTinte(Theme.nutricion, en: RoundedRectangle(cornerRadius: 12, style: .continuous), interactivo: true)
                     }
                     .buttonStyle(.plain)
                 }
@@ -882,7 +883,7 @@ struct AnalizadorFotoSheet: View {
             TextField("Detalle opcional (ej. con 1 cda de aceite, arroz integral)", text: $notaUsuario, axis: .vertical)
                 .lineLimit(1...3)
                 .padding(10)
-                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 10))
         }
         .tarjeta()
     }
@@ -1114,7 +1115,7 @@ struct EditorComidaView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                    .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 10))
             }
         }
         .tarjeta()
@@ -1170,7 +1171,7 @@ struct EditorComidaView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .foregroundStyle(Color.white)
-                        .background(Theme.gradienteNutricion, in: Capsule())
+                        .vidrioTinte(Theme.nutricion, en: Capsule(), interactivo: true)
                 }
             }
 
@@ -1257,7 +1258,7 @@ struct EditorComidaView: View {
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
-                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 8))
             }
 
             if !item.metodoCalculo.isEmpty || !item.dimensionesCm.isEmpty {
@@ -1288,7 +1289,7 @@ struct EditorComidaView: View {
                     .foregroundStyle(.secondary)
                     .padding(8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+                    .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 8))
                 }
             }
         }
@@ -1486,7 +1487,7 @@ private struct SelectorPorcionSheet: View {
                         .font(.system(.title3, design: .rounded).weight(.bold))
                         .frame(width: 80)
                         .padding(8)
-                        .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10))
+                        .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 10))
                 }
 
                 HStack(spacing: 12) {
@@ -1506,7 +1507,7 @@ private struct SelectorPorcionSheet: View {
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
-                        .background(Theme.gradienteNutricion, in: RoundedRectangle(cornerRadius: 14))
+                        .vidrioTinte(Theme.nutricion, en: RoundedRectangle(cornerRadius: 14), interactivo: true)
                 }
                 Spacer()
             }
@@ -1526,32 +1527,86 @@ struct AjustesNutricionSheet: View {
     @EnvironmentObject var almacen: Almacen
     @Environment(\.dismiss) private var dismiss
 
-    @State private var ajustes = AjustesNutricion()
+    @State private var ajustes: AjustesNutricion
     @State private var probandoClave = false
     @State private var resultadoPrueba: String? = nil
+    @State private var mostrarClave = false
+
+    /// Los ajustes se cargan al crear la hoja (no en onAppear), así lo que escribes no se pisa.
+    init(inicial: AjustesNutricion) {
+        _ajustes = State(initialValue: inicial)
+    }
+
+    private var claveVacia: Bool {
+        ModeloGemini.limpiarClave(ajustes.claveGemini).isEmpty
+    }
+
+    private func pegarClave() {
+        if let texto = UIPasteboard.general.string {
+            ajustes.claveGemini = ModeloGemini.limpiarClave(texto)
+            resultadoPrueba = nil
+        }
+    }
+
+    private func probarConexion() {
+        let clave = ModeloGemini.limpiarClave(ajustes.claveGemini)
+        let modelo = ajustes.modeloGemini
+        probandoClave = true
+        resultadoPrueba = nil
+        Task {
+            let res = await AnalizadorFotoComida.probarClaveGemini(clave, modelo: modelo)
+            switch res {
+            case .success(let msg): resultadoPrueba = msg
+            case .failure(let err): resultadoPrueba = err.localizedDescription
+            }
+            probandoClave = false
+        }
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    SecureField("Clave API de Google Gemini (opcional)", text: $ajustes.claveGemini)
+                    HStack(spacing: 8) {
+                        Group {
+                            if mostrarClave {
+                                TextField("Pega aquí tu clave de Gemini", text: $ajustes.claveGemini)
+                            } else {
+                                SecureField("Pega aquí tu clave de Gemini", text: $ajustes.claveGemini)
+                            }
+                        }
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Picker("Modelo de visión", selection: $ajustes.modeloGemini) {
-                        Text("Gemini 2.5 Flash (rápido y preciso)").tag("gemini-2.5-flash")
-                        Text("Gemini 2.5 Pro (máxima precisión)").tag("gemini-2.5-pro")
-                    }
-                    Button {
-                        probandoClave = true
-                        resultadoPrueba = nil
-                        Task {
-                            let res = await AnalizadorFotoComida.probarClaveGemini(ajustes.claveGemini, modelo: ajustes.modeloGemini)
-                            switch res {
-                            case .success(let msg): resultadoPrueba = msg
-                            case .failure(let err): resultadoPrueba = err.localizedDescription
-                            }
-                            probandoClave = false
+                        .keyboardType(.asciiCapable)
+                        .font(.system(.footnote, design: .monospaced))
+
+                        Button {
+                            mostrarClave.toggle()
+                        } label: {
+                            Image(systemName: mostrarClave ? "eye.slash" : "eye")
+                                .foregroundStyle(.secondary)
                         }
+                        .buttonStyle(.borderless)
+                    }
+
+                    Button {
+                        pegarClave()
+                    } label: {
+                        Label("Pegar la clave del portapapeles", systemImage: "doc.on.clipboard")
+                    }
+
+                    Link(destination: URL(string: "https://aistudio.google.com/apikey")!) {
+                        Label("Conseguir mi clave gratis (Google AI Studio)", systemImage: "key.fill")
+                    }
+
+                    Picker("Modelo de visión", selection: $ajustes.modeloGemini) {
+                        ForEach(ModeloGemini.opciones) { opcion in
+                            Text(opcion.nombre).tag(opcion.id)
+                        }
+                    }
+
+                    Button {
+                        probarConexion()
                     } label: {
                         HStack {
                             Text("Probar conexión con Gemini")
@@ -1559,7 +1614,7 @@ struct AjustesNutricionSheet: View {
                             if probandoClave { ProgressView() }
                         }
                     }
-                    .disabled(ajustes.claveGemini.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || probandoClave)
+                    .disabled(claveVacia || probandoClave)
 
                     if let msg = resultadoPrueba {
                         Text(msg)
@@ -1567,9 +1622,9 @@ struct AjustesNutricionSheet: View {
                             .foregroundStyle(msg.contains("verificada") ? Theme.nutricion : Color.red)
                     }
                 } header: {
-                    Text("IA Visión para fotos de comida")
+                    Text("IA Visión para fotos de comida (gratis)")
                 } footer: {
-                    Text("Consigue una clave gratuita en Google AI Studio (aistudio.google.com). Sin clave, la app sigue funcionando 100% offline con Apple Vision + la base de datos real USDA.")
+                    Text("Es gratis y no pide tarjeta: entra en aistudio.google.com/apikey, pulsa «Crear clave de API», cópiala y pégala aquí.\n\nCon «Automático» la app elige sola un modelo gratuito que funcione con tu clave y cambia a otro si uno se agota o Google lo retira.\n\nPrivacidad: fuera de la UE, el EEE, Suiza y Reino Unido, Google puede usar lo que envíes en el plan gratuito para mejorar sus productos (y personas revisoras pueden leerlo); dentro de esas zonas se aplican las condiciones del plan de pago, que no lo hacen. Si prefieres no enviar nada, deja la clave vacía: la app analiza en tu iPhone con Apple Vision y la base real USDA. En ambos casos los valores se contrastan con USDA y Open Food Facts.")
                 }
 
                 Section("Perfil corporal (Mifflin-St Jeor + EFSA)") {
@@ -1655,14 +1710,14 @@ struct AjustesNutricionSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Guardar") {
-                        almacen.actualizarAjustesNutricion(ajustes)
+                        var final = ajustes
+                        final.claveGemini = ModeloGemini.limpiarClave(final.claveGemini)
+                        final.modeloGemini = ModeloGemini.normalizar(final.modeloGemini)
+                        almacen.actualizarAjustesNutricion(final)
                         dismiss()
                     }
                     .fontWeight(.bold)
                 }
-            }
-            .onAppear {
-                ajustes = almacen.ajustesNutricion
             }
         }
     }

@@ -100,7 +100,7 @@ struct BotonAnadir: View {
                 .font(.system(size: 24, weight: .bold))
                 .foregroundStyle(Color.white)
                 .frame(width: 58, height: 58)
-                .background(Theme.gradiente, in: Circle())
+                .vidrioTinte(Theme.accent, en: Circle(), interactivo: true)
                 .shadow(color: Theme.accent.opacity(0.45), radius: 10, x: 0, y: 6)
         }
     }

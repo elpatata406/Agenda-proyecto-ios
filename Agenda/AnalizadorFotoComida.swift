@@ -16,6 +16,9 @@ struct ResultadoAnalisisFoto {
 enum ErrorAnalisisComida: LocalizedError {
     case imagenInvalida
     case claveFaltante
+    case claveInvalida(String)
+    case sinModelo(String)
+    case cupoAgotado
     case red(String)
     case respuestaInvalida(String)
 
@@ -25,11 +28,95 @@ enum ErrorAnalisisComida: LocalizedError {
             return "No se pudo procesar la imagen seleccionada."
         case .claveFaltante:
             return "No hay clave API de Gemini configurada."
+        case .claveInvalida(let msg):
+            return "Google no acepta esta clave (\(msg)). Copia la clave completa desde aistudio.google.com/apikey y pégala sin espacios."
+        case .sinModelo(let msg):
+            return "Ningún modelo gratuito de Gemini respondió con tu clave (\(msg)). Prueba de nuevo en unos minutos."
+        case .cupoAgotado:
+            return "Has alcanzado el límite gratuito de Gemini por ahora. Espera unos minutos (o hasta mañana) y vuelve a intentarlo."
         case .red(let msg):
             return "Error de conexión: \(msg)"
         case .respuestaInvalida(let msg):
             return "No se pudo interpretar la respuesta del análisis: \(msg)"
         }
+    }
+}
+
+// MARK: - Modelos de Gemini con capa gratuita y soporte de imágenes
+
+struct OpcionModeloGemini: Identifiable {
+    let id: String
+    let nombre: String
+}
+
+enum ModeloGemini {
+    /// Valor guardado cuando la app elige sola el modelo.
+    static let automatico = "auto"
+
+    /// Último modelo que funcionó con la clave (para no probar de nuevo los que fallan).
+    static let claveUltimoOk = "agenda.gemini.ultimoModeloOk"
+
+    /// Modelos con capa gratuita que aceptan fotos, de más a menos preferido.
+    /// Si uno no está disponible para tu cuenta (404), agotó su cupo (429) o Google lo retira,
+    /// se prueba el siguiente automáticamente.
+    static let gratuitos: [String] = [
+        "gemini-3.8-flash",
+        "gemini-3.6-flash",
+        "gemini-3.5-flash-lite",
+        "gemini-3.1-flash-lite"
+    ]
+
+    static let opciones: [OpcionModeloGemini] = [
+        OpcionModeloGemini(id: automatico, nombre: "Automático (recomendado)"),
+        OpcionModeloGemini(id: "gemini-3.8-flash", nombre: "Gemini 3.8 Flash (más preciso)"),
+        OpcionModeloGemini(id: "gemini-3.6-flash", nombre: "Gemini 3.6 Flash"),
+        OpcionModeloGemini(id: "gemini-3.5-flash-lite", nombre: "Gemini 3.5 Flash-Lite (más cupo gratis)"),
+        OpcionModeloGemini(id: "gemini-3.1-flash-lite", nombre: "Gemini 3.1 Flash-Lite")
+    ]
+
+    /// Los ajustes antiguos guardaban gemini-2.5-*, que Google ya no ofrece a cuentas nuevas:
+    /// cualquier valor que no esté en la lista pasa a "automático".
+    static func normalizar(_ guardado: String?) -> String {
+        let id = (guardado ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if id.isEmpty { return automatico }
+        return opciones.contains(where: { $0.id == id }) ? id : automatico
+    }
+
+    static func nombreLegible(_ id: String) -> String {
+        if id == automatico { return "modelo automático" }
+        if let o = opciones.first(where: { $0.id == id }) { return o.nombre }
+        return id
+    }
+
+    /// Nombre sin la aclaración entre paréntesis ("Gemini 3.8 Flash").
+    static func nombreCorto(_ id: String) -> String {
+        let completo = nombreLegible(id)
+        if let r = completo.range(of: " (") {
+            return String(completo[..<r.lowerBound])
+        }
+        return completo
+    }
+
+    /// Quita espacios, saltos de línea y comillas que se cuelan al copiar y pegar la clave.
+    static func limpiarClave(_ texto: String) -> String {
+        String(texto.filter { caracter in
+            !caracter.isWhitespace && caracter != "\"" && caracter != "'" && caracter != "“" && caracter != "”"
+        })
+    }
+
+    /// Orden en que se prueban los modelos.
+    static func candidatos(preferido: String) -> [String] {
+        var lista: [String] = []
+        let elegido = normalizar(preferido)
+        if elegido != automatico {
+            lista.append(elegido)
+        } else if let ok = UserDefaults.standard.string(forKey: claveUltimoOk), !ok.isEmpty {
+            lista.append(ok)
+        }
+        for m in gratuitos where !lista.contains(m) {
+            lista.append(m)
+        }
+        return lista
     }
 }
 
@@ -44,7 +131,7 @@ enum AnalizadorFotoComida {
         notaUsuario: String,
         ajustes: AjustesNutricion
     ) async -> ResultadoAnalisisFoto {
-        let clave = ajustes.claveGemini.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clave = ModeloGemini.limpiarClave(ajustes.claveGemini)
         if !clave.isEmpty {
             do {
                 return try await analizarConGemini(
@@ -70,16 +157,11 @@ enum AnalizadorFotoComida {
         referencia: ReferenciaFotoPlato,
         notaUsuario: String,
         apiKey: String,
-        modelo: String = "gemini-2.5-flash"
+        modelo: String = ModeloGemini.automatico
     ) async throws -> ResultadoAnalisisFoto {
         let normalizada = AlmacenFotos.redimensionar(imagen, maxLado: 1536)
         guard let jpegData = normalizada.jpegData(compressionQuality: 0.86) else {
             throw ErrorAnalisisComida.imagenInvalida
-        }
-
-        let modeloLimpio = modelo.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "gemini-2.5-flash" : modelo
-        guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(modeloLimpio):generateContent?key=\(apiKey)") else {
-            throw ErrorAnalisisComida.respuestaInvalida("URL de modelo inválida")
         }
 
         let clavesCatalogo = NutricionDB.alimentos.map(\.clave).joined(separator: ", ")
@@ -116,44 +198,29 @@ enum AnalizadorFotoComida {
                 ]
             ],
             "generationConfig": [
-                "temperature": 0.15,
                 "responseMimeType": "application/json",
                 "responseSchema": esquemaRespuestaGemini()
             ]
         ]
 
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 45
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        let cuerpo = try JSONSerialization.data(withJSONObject: payload)
+        let (texto, modeloUsado) = try await ejecutarEnModelos(
+            clave: ModeloGemini.limpiarClave(apiKey),
+            preferido: modelo,
+            cuerpo: cuerpo,
+            timeout: 60
+        )
 
-        let (data, response): (Data, URLResponse)
-        do {
-            (data, response) = try await URLSession.shared.data(for: request)
-        } catch {
-            throw ErrorAnalisisComida.red(error.localizedDescription)
-        }
-
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            if let errJson = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let errObj = errJson["error"] as? [String: Any],
-               let msg = errObj["message"] as? String {
-                throw ErrorAnalisisComida.red("HTTP \(http.statusCode): \(msg)")
-            }
-            throw ErrorAnalisisComida.red("HTTP \(http.statusCode)")
-        }
-
-        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let candidates = root["candidates"] as? [[String: Any]],
-              let content = candidates.first?["content"] as? [String: Any],
-              let parts = content["parts"] as? [[String: Any]],
-              let text = parts.first?["text"] as? String,
-              let jsonData = text.data(using: .utf8) else {
+        guard let jsonData = limpiarJSON(texto).data(using: .utf8) else {
             throw ErrorAnalisisComida.respuestaInvalida("Respuesta vacía")
         }
+        let decoded: RespuestaGeminiComida
+        do {
+            decoded = try JSONDecoder().decode(RespuestaGeminiComida.self, from: jsonData)
+        } catch {
+            throw ErrorAnalisisComida.respuestaInvalida("formato inesperado; inténtalo de nuevo")
+        }
 
-        let decoded = try JSONDecoder().decode(RespuestaGeminiComida.self, from: jsonData)
         let ingredientes = decoded.alimentos.map { item -> IngredienteComida in
             let gramos = max(1, item.gramosEstimados)
             let gmin = max(1, min(gramos, item.gramosMin > 0 ? item.gramosMin : gramos * 0.85))
@@ -218,37 +285,209 @@ enum AnalizadorFotoComida {
         return ResultadoAnalisisFoto(
             nombrePlato: decoded.nombrePlato.isEmpty ? "Comida analizada" : decoded.nombrePlato,
             referenciaDetectada: decoded.referenciaDetectada,
-            notasGenerales: decoded.notasGenerales,
+            notasGenerales: decoded.notasGenerales.isEmpty
+                ? "Analizado con \(ModeloGemini.nombreCorto(modeloUsado))."
+                : "\(decoded.notasGenerales) · \(ModeloGemini.nombreCorto(modeloUsado))",
             origen: .iaGemini,
             ingredientes: ingredientes
         )
     }
 
-    static func probarClaveGemini(_ apiKey: String, modelo: String = "gemini-2.5-flash") async -> Result<String, Error> {
-        let clave = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+    static func probarClaveGemini(_ apiKey: String, modelo: String = ModeloGemini.automatico) async -> Result<String, Error> {
+        let clave = ModeloGemini.limpiarClave(apiKey)
         guard !clave.isEmpty else {
             return .failure(ErrorAnalisisComida.claveFaltante)
         }
-        guard let url = URL(string: "https://generativelanguage.googleapis.com/v1beta/models/\(modelo):generateContent?key=\(clave)") else {
-            return .failure(ErrorAnalisisComida.respuestaInvalida("URL inválida"))
+        let cuerpoPrueba: [String: Any] = ["contents": [["parts": [["text": "Responde solo OK."]]]]]
+        guard let cuerpo = try? JSONSerialization.data(withJSONObject: cuerpoPrueba) else {
+            return .failure(ErrorAnalisisComida.respuestaInvalida("No se pudo preparar la prueba"))
         }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.timeoutInterval = 15
-        let body: [String: Any] = ["contents": [["parts": [["text": "Responde solo OK."]]]]]
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            if let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode) {
-                return .success("Conexión verificada correctamente con \(modelo).")
-            }
-            let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
-                .flatMap { ($0["error"] as? [String: Any])?["message"] as? String } ?? "Error de autenticación"
-            return .failure(ErrorAnalisisComida.red(msg))
+            let (_, usado) = try await ejecutarEnModelos(clave: clave, preferido: modelo, cuerpo: cuerpo, timeout: 30)
+            return .success("Conexión verificada correctamente con \(ModeloGemini.nombreCorto(usado)). Ya puedes analizar fotos gratis.")
         } catch {
             return .failure(error)
         }
+    }
+
+    // MARK: - Llamadas a la API de Gemini (clave por cabecera, modelos alternativos)
+
+    private struct RespuestaHTTP {
+        let datos: Data
+        let codigo: Int
+    }
+
+    private static let baseGemini = "https://generativelanguage.googleapis.com/v1beta"
+
+    private static func peticionGemini(
+        url: URL,
+        metodo: String,
+        clave: String,
+        cuerpo: Data?,
+        timeout: TimeInterval
+    ) async throws -> RespuestaHTTP {
+        var req = URLRequest(url: url)
+        req.httpMethod = metodo
+        req.setValue(clave, forHTTPHeaderField: "x-goog-api-key")
+        if let cuerpo = cuerpo {
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = cuerpo
+        }
+        req.timeoutInterval = timeout
+        do {
+            let (datos, resp) = try await URLSession.shared.data(for: req)
+            let codigo = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            return RespuestaHTTP(datos: datos, codigo: codigo)
+        } catch {
+            throw ErrorAnalisisComida.red(error.localizedDescription)
+        }
+    }
+
+    private static func mensajeDeError(_ datos: Data) -> (mensaje: String, estado: String) {
+        guard let raiz = try? JSONSerialization.jsonObject(with: datos) as? [String: Any],
+              let err = raiz["error"] as? [String: Any] else {
+            return ("", "")
+        }
+        return ((err["message"] as? String) ?? "", (err["status"] as? String) ?? "")
+    }
+
+    private static func esClaveInvalida(codigo: Int, mensaje: String) -> Bool {
+        if mensaje.contains("api key not valid") || mensaje.contains("api_key_invalid")
+            || mensaje.contains("api key expired") || mensaje.contains("leaked") {
+            return true
+        }
+        if codigo == 401 { return true }
+        if codigo == 403 { return !mensaje.contains("model") }
+        return false
+    }
+
+    private static func extraerTexto(_ datos: Data) -> String? {
+        guard let raiz = try? JSONSerialization.jsonObject(with: datos) as? [String: Any],
+              let candidatos = raiz["candidates"] as? [[String: Any]],
+              let contenido = candidatos.first?["content"] as? [String: Any],
+              let partes = contenido["parts"] as? [[String: Any]] else {
+            return nil
+        }
+        var texto = ""
+        for parte in partes {
+            if (parte["thought"] as? Bool) == true { continue }
+            if let t = parte["text"] as? String { texto += t }
+        }
+        return texto.isEmpty ? nil : texto
+    }
+
+    private static func motivoSinTexto(_ datos: Data) -> String {
+        guard let raiz = try? JSONSerialization.jsonObject(with: datos) as? [String: Any] else {
+            return "respuesta vacía"
+        }
+        if let fb = raiz["promptFeedback"] as? [String: Any], let r = fb["blockReason"] as? String {
+            return "bloqueada por seguridad (\(r))"
+        }
+        if let c = (raiz["candidates"] as? [[String: Any]])?.first, let f = c["finishReason"] as? String {
+            return "respuesta sin contenido (\(f))"
+        }
+        return "respuesta vacía"
+    }
+
+    private static func limpiarJSON(_ texto: String) -> String {
+        var s = texto.trimmingCharacters(in: .whitespacesAndNewlines)
+        if s.hasPrefix("```") {
+            s = s.replacingOccurrences(of: "```json", with: "").replacingOccurrences(of: "```", with: "")
+            s = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return s
+    }
+
+    /// Prueba los modelos gratuitos por orden hasta que uno responda.
+    /// - 400/401/403 de clave: se detiene y avisa de que la clave no vale.
+    /// - 404 (modelo retirado o sin acceso), 429 (cupo agotado) o 5xx (saturado): pasa al siguiente.
+    /// - Si todos fallan, consulta la lista de modelos de tu cuenta y prueba los Flash más recientes.
+    private static func ejecutarEnModelos(
+        clave: String,
+        preferido: String,
+        cuerpo: Data,
+        timeout: TimeInterval
+    ) async throws -> (texto: String, modelo: String) {
+        var cola = ModeloGemini.candidatos(preferido: preferido)
+        var intentados: [String] = []
+        var yaDescubiertos = false
+        var cupos = 0
+        var ultimoDetalle = "sin respuesta"
+        var indice = 0
+
+        while indice < cola.count {
+            let modelo = cola[indice]
+            indice += 1
+            intentados.append(modelo)
+
+            guard let url = URL(string: "\(baseGemini)/models/\(modelo):generateContent") else { continue }
+            let resp = try await peticionGemini(url: url, metodo: "POST", clave: clave, cuerpo: cuerpo, timeout: timeout)
+
+            if (200...299).contains(resp.codigo) {
+                if let texto = extraerTexto(resp.datos) {
+                    UserDefaults.standard.set(modelo, forKey: ModeloGemini.claveUltimoOk)
+                    return (texto, modelo)
+                }
+                ultimoDetalle = "\(modelo): \(motivoSinTexto(resp.datos))"
+            } else {
+                let (mensaje, _) = mensajeDeError(resp.datos)
+                if esClaveInvalida(codigo: resp.codigo, mensaje: mensaje.lowercased()) {
+                    throw ErrorAnalisisComida.claveInvalida(mensaje.isEmpty ? "HTTP \(resp.codigo)" : mensaje)
+                }
+                if resp.codigo == 429 { cupos += 1 }
+                ultimoDetalle = "\(modelo): HTTP \(resp.codigo)" + (mensaje.isEmpty ? "" : " · \(mensaje)")
+            }
+
+            if indice >= cola.count && !yaDescubiertos {
+                yaDescubiertos = true
+                let nuevos = await descubrirModelos(clave: clave, excluyendo: intentados)
+                cola.append(contentsOf: nuevos)
+            }
+        }
+
+        if cupos > 0 && cupos == intentados.count {
+            throw ErrorAnalisisComida.cupoAgotado
+        }
+        throw ErrorAnalisisComida.sinModelo(ultimoDetalle)
+    }
+
+    /// Versiones estables tipo gemini-3.5-flash o gemini-3.1-flash-lite (sin sufijos preview, live, tts...).
+    private static func versionFlash(_ id: String) -> (mayor: Int, menor: Int, lite: Bool)? {
+        let partes = id.split(separator: "-").map { String($0) }
+        guard partes.count >= 3, partes[0] == "gemini", partes[2] == "flash" else { return nil }
+        if partes.count == 4 && partes[3] != "lite" { return nil }
+        if partes.count > 4 { return nil }
+        let numeros = partes[1].split(separator: ".").compactMap { Int($0) }
+        guard let mayor = numeros.first else { return nil }
+        let menor = numeros.count > 1 ? numeros[1] : 0
+        return (mayor, menor, partes.count == 4)
+    }
+
+    /// Consulta los modelos que Google ofrece a tu clave y devuelve los Flash más recientes.
+    private static func descubrirModelos(clave: String, excluyendo: [String]) async -> [String] {
+        guard let url = URL(string: "\(baseGemini)/models?pageSize=200") else { return [] }
+        guard let resp = try? await peticionGemini(url: url, metodo: "GET", clave: clave, cuerpo: nil, timeout: 20),
+              (200...299).contains(resp.codigo),
+              let raiz = try? JSONSerialization.jsonObject(with: resp.datos) as? [String: Any],
+              let modelos = raiz["models"] as? [[String: Any]] else {
+            return []
+        }
+
+        var encontrados: [(id: String, mayor: Int, menor: Int, lite: Bool)] = []
+        for m in modelos {
+            guard let nombre = m["name"] as? String else { continue }
+            let metodos = (m["supportedGenerationMethods"] as? [String]) ?? []
+            guard metodos.contains("generateContent") else { continue }
+            let id = nombre.replacingOccurrences(of: "models/", with: "")
+            guard let v = versionFlash(id), v.mayor >= 3, !excluyendo.contains(id) else { continue }
+            encontrados.append((id: id, mayor: v.mayor, menor: v.menor, lite: v.lite))
+        }
+        encontrados.sort { a, b in
+            if a.mayor != b.mayor { return a.mayor > b.mayor }
+            if a.menor != b.menor { return a.menor > b.menor }
+            return !a.lite && b.lite
+        }
+        return Array(encontrados.prefix(3).map { $0.id })
     }
 
     private static func completarMicronutrientesSiFaltan(base: ValoresNutricionales, referencia: ValoresNutricionales) -> ValoresNutricionales {

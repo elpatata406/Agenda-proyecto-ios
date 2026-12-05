@@ -245,7 +245,7 @@ struct DineroView: View {
         .foregroundStyle(Color.white)
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.gradienteDinero, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .vidrioTinte(Theme.dinero, en: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .shadow(color: Theme.dinero.opacity(0.32), radius: 14, x: 0, y: 8)
     }
 
@@ -314,11 +314,7 @@ struct DineroView: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 10)
-            .background(
-                Color(.secondarySystemGroupedBackground),
-                in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-            )
-            .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2)
+            .vidrio(en: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -379,7 +375,7 @@ struct DineroView: View {
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
-                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -588,7 +584,7 @@ struct DineroView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .foregroundStyle(Color.white)
-                        .background(Theme.gradienteDinero, in: Capsule())
+                        .vidrioTinte(Theme.dinero, en: Capsule(), interactivo: true)
                 }
             }
 
@@ -643,7 +639,7 @@ struct DineroView: View {
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 8)
                                 .foregroundStyle(.secondary)
-                                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
@@ -714,7 +710,7 @@ struct DineroView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .foregroundStyle(Color.white)
-                        .background(Theme.gradienteDinero, in: Capsule())
+                        .vidrioTinte(Theme.dinero, en: Capsule(), interactivo: true)
                 }
             }
 
@@ -1216,7 +1212,7 @@ struct ArqueoEfectivoView: View {
                 .font(.system(.body, design: .rounded).weight(.bold))
                 .frame(width: 44)
                 .padding(.vertical, 4)
-                .background(Color(.tertiarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 8))
+                .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 8))
 
                 Button {
                     conteo[item.id] = cantidad + 1
@@ -1252,7 +1248,7 @@ struct ArqueoEfectivoView: View {
                     .foregroundStyle(Color.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
-                    .background(Theme.gradienteDinero, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .vidrioTinte(Theme.dinero, en: RoundedRectangle(cornerRadius: 16, style: .continuous), interactivo: true)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -1399,7 +1395,7 @@ struct EditorMovimientoDineroView: View {
                                                 .padding(.vertical, 6)
                                                 .foregroundStyle(activo ? Color.white : Color.primary)
                                                 .background(
-                                                    activo ? categoriaActual.color : Color(.tertiarySystemGroupedBackground),
+                                                    activo ? categoriaActual.color : Theme.fondoInterior,
                                                     in: Capsule()
                                                 )
                                         }
