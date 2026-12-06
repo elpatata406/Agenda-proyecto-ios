@@ -65,7 +65,8 @@ struct HoyView: View {
                     onEvento: { hoja = .nuevoEvento(hoy) },
                     onTarea: { hoja = .nuevaTarea(hoy) }
                 )
-                .padding(20)
+                .padding(.trailing, 20)
+                .padding(.bottom, 88)
             }
             .navigationTitle("Hoy")
             .toolbar {

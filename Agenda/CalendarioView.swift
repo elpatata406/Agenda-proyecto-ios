@@ -66,7 +66,8 @@ struct CalendarioView: View {
                     onEvento: { hoja = .nuevoEvento(seleccionado) },
                     onTarea: { hoja = .nuevaTarea(seleccionado) }
                 )
-                .padding(20)
+                .padding(.trailing, 20)
+                .padding(.bottom, 88)
             }
             .navigationTitle("Calendario")
             .toolbar {

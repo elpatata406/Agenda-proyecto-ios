@@ -267,7 +267,8 @@ final class IAService: ObservableObject {
     @Published var mensajes: [MensajeIA] = []
     @Published var cargando = false
 
-    private static let maxMensajesGuardados = 60
+    private static let maxMensajesGuardados = 80
+    private static let maxMensajesContexto = 26
 
     init() {
         cargarHistorial()
@@ -282,7 +283,7 @@ final class IAService: ObservableObject {
         let limpio = texto.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !limpio.isEmpty, !cargando else { return }
 
-        let historialPrevio = mensajes.filter { !$0.esError }
+        let historialPrevio = Array(mensajes.filter { !$0.esError }.suffix(Self.maxMensajesContexto))
         let pregunta = MensajeIA(esUsuario: true, texto: limpio, modo: modo)
         mensajes.append(pregunta)
         guardarHistorial()
@@ -292,7 +293,11 @@ final class IAService: ObservableObject {
 
         switch modo {
         case .offline:
-            let respuestaTexto = MotorIAOffline.responder(pregunta: limpio, almacen: almacen)
+            let respuestaTexto = MotorIAOffline.responder(
+                pregunta: limpio,
+                historial: historialPrevio,
+                almacen: almacen
+            )
             let respuesta = MensajeIA(
                 esUsuario: false,
                 texto: respuestaTexto,
@@ -317,7 +322,7 @@ final class IAService: ObservableObject {
                     apiKey: clave,
                     modelo: modelo,
                     endpoint: endpoint,
-                    historial: Array(historialPrevio.suffix(10)),
+                    historial: historialPrevio,
                     preguntaActual: limpio,
                     contextoAgenda: contexto
                 )
@@ -409,10 +414,10 @@ final class IAService: ObservableObject {
 
     private static func promptSistema(contextoAgenda: String?) -> String {
         var base = """
-        Eres el asistente personal de IA integrado en la app Agenda del usuario (en iOS).
-        Responde siempre en español claro, cercano, conciso y práctico.
-        Cuando el usuario pregunte por su día, eventos, tareas, dinero, gimnasio o nutrición, usa exactamente los datos proporcionados en el contexto real de su agenda.
-        Si un dato no aparece en el contexto o está vacío, dilo con honestidad sin inventar eventos, cifras ni importes.
+        Eres el asistente de IA personal del usuario, integrado en la app Agenda (iOS).
+        Puedes conversar libremente y con total naturalidad sobre cualquier tema (ciencia, programación, escritura, ideas, consejos, traducciones, dudas cotidianas, etc.), manteniendo siempre la coherencia y memoria de todo el hilo de la conversación.
+        Responde en español claro, cercano y útil.
+        Además, tienes acceso al contexto real de la agenda del usuario: úsalo con precisión cuando pregunte por su día, eventos, tareas, dinero, gimnasio, nutrición o ciclo. Si un dato de su agenda no aparece o está vacío, indícalo con sinceridad sin inventar cifras ni eventos.
         """
         if let contexto = contextoAgenda, !contexto.isEmpty {
             base += "\n\n--- CONTEXTO ACTUAL DE LA AGENDA DEL USUARIO ---\n\(contexto)"
@@ -792,6 +797,7 @@ enum MotorIAOffline {
 
     private enum Intencion {
         case saludo
+        case agradecimiento
         case ayuda
         case resumen
         case agenda
@@ -800,7 +806,7 @@ enum MotorIAOffline {
         case gimnasio
         case nutricion
         case ciclo
-        case desconocida
+        case conversacionLibre
     }
 
     private enum RangoTiempo: Equatable {
@@ -814,11 +820,14 @@ enum MotorIAOffline {
     }
 
     private struct AnalisisConsulta {
+        let textoOriginal: String
+        let textoNormalizado: String
         let tokensNormalizados: [String]
         let lemas: [String]
         let palabrasClave: [String]
         let intencion: Intencion
         let rango: RangoTiempo
+        let sentimiento: Double
     }
 
     private static let palabrasVacias: Set<String> = [
@@ -833,12 +842,23 @@ enum MotorIAOffline {
     ]
 
     @MainActor
-    static func responder(pregunta: String, almacen: Almacen) -> String {
+    static func responder(pregunta: String, historial: [MensajeIA] = [], almacen: Almacen) -> String {
         let analisis = analizar(pregunta)
+        var intencionFinal = analisis.intencion
 
-        switch analisis.intencion {
+        // Memoria de hilo: si es un seguimiento breve ("¿y mañana?", "¿y esta semana?", "cuéntame más"),
+        // heredamos la intención reciente de la conversación.
+        if intencionFinal == .conversacionLibre,
+           esSeguimientoDeHilo(analisis),
+           let intencionPrevia = inferirIntencionReciente(en: historial) {
+            intencionFinal = intencionPrevia
+        }
+
+        switch intencionFinal {
         case .saludo:
-            return respuestaSaludo(almacen: almacen)
+            return respuestaSaludo(almacen: almacen, historial: historial)
+        case .agradecimiento:
+            return respuestaAgradecimiento(historial: historial)
         case .ayuda:
             return respuestaAyuda()
         case .resumen:
@@ -855,22 +875,64 @@ enum MotorIAOffline {
             return respuestaNutricion(almacen: almacen, rango: analisis.rango, palabras: analisis.palabrasClave)
         case .ciclo:
             return respuestaCiclo(almacen: almacen)
-        case .desconocida:
-            return respuestaBusquedaGeneral(almacen: almacen, palabras: analisis.palabrasClave)
+        case .conversacionLibre:
+            return respuestaConversacionAbierta(analisis: analisis, historial: historial, almacen: almacen)
         }
+    }
+
+    private static func esSeguimientoDeHilo(_ analisis: AnalisisConsulta) -> Bool {
+        if analisis.rango != .general && analisis.palabrasClave.count <= 2 {
+            return true
+        }
+        let frasesSeguimiento = [
+            "y ", "mas", "detalla", "profundiza", "amplia", "continua", "sigue",
+            "otro", "otra", "tambien", "entonces", "cual", "cuales", "cuanto", "como"
+        ]
+        if analisis.tokensNormalizados.count <= 5 {
+            return frasesSeguimiento.contains { analisis.textoNormalizado.hasPrefix($0) || analisis.tokensNormalizados.contains($0) }
+        }
+        return false
+    }
+
+    private static func inferirIntencionReciente(en historial: [MensajeIA]) -> Intencion? {
+        for msg in historial.reversed() where msg.esUsuario {
+            let prev = analizar(msg.texto)
+            switch prev.intencion {
+            case .agenda, .tareas, .dinero, .gimnasio, .nutricion, .ciclo, .resumen:
+                return prev.intencion
+            case .saludo, .agradecimiento, .ayuda, .conversacionLibre:
+                continue
+            }
+        }
+        return nil
     }
 
     // MARK: - Análisis lingüístico con NaturalLanguage (NLTagger + NLEmbedding opcional)
 
     private static func analizar(_ texto: String) -> AnalisisConsulta {
         let plegado = normalizar(texto)
+        guard !texto.isEmpty else {
+            return AnalisisConsulta(
+                textoOriginal: texto,
+                textoNormalizado: plegado,
+                tokensNormalizados: [],
+                lemas: [],
+                palabrasClave: [],
+                intencion: .conversacionLibre,
+                rango: .general,
+                sentimiento: 0.0
+            )
+        }
         var lemas: [String] = []
         var tokens: [String] = []
         var palabrasClave: [String] = []
 
-        let tagger = NLTagger(tagSchemes: [.lemma, .lexicalClass])
+        let tagger = NLTagger(tagSchemes: [.lemma, .lexicalClass, .sentimentScore])
         tagger.string = texto
         tagger.setLanguage(.spanish, range: texto.startIndex..<texto.endIndex)
+
+        let (sentTag, _) = tagger.tag(at: texto.startIndex, unit: .paragraph, scheme: .sentimentScore)
+        let sentimiento = Double(sentTag?.rawValue ?? "") ?? 0.0
 
         let opciones: NLTagger.Options = [.omitWhitespace, .omitPunctuation, .omitOther]
         tagger.enumerateTags(in: texto.startIndex..<texto.endIndex, unit: .word, scheme: .lemma, options: opciones) { tag, rango in
@@ -896,11 +958,14 @@ enum MotorIAOffline {
         let intencion = detectarIntencion(textoNormalizado: plegado, conjunto: conjunto, palabras: palabrasClave)
 
         return AnalisisConsulta(
+            textoOriginal: texto,
+            textoNormalizado: plegado,
             tokensNormalizados: tokens,
             lemas: lemas,
             palabrasClave: palabrasClave,
             intencion: intencion,
-            rango: rango
+            rango: rango,
+            sentimiento: sentimiento
         )
     }
 
@@ -938,7 +1003,15 @@ enum MotorIAOffline {
             return .ayuda
         }
 
-        let saludos: Set<String> = ["hola", "hey", "buenas", "gracias", "adios", "vale", "ok", "genial"]
+        let agradecimientos: Set<String> = ["gracias", "muchas", "perfecto", "genial", "vale", "ok", "entendido", "adios", "chao"]
+        if !conjunto.intersection(["gracias", "adios", "chao"]).isEmpty && conjunto.count <= 6 {
+            return .agradecimiento
+        }
+        if !conjunto.intersection(agradecimientos).isEmpty && conjunto.count <= 2 {
+            return .agradecimiento
+        }
+
+        let saludos: Set<String> = ["hola", "hey", "buenas"]
         if !conjunto.intersection(saludos).isEmpty && conjunto.count <= 4 {
             return .saludo
         }
@@ -957,7 +1030,7 @@ enum MotorIAOffline {
             (.ciclo, ["ciclo", "regla", "periodo", "ovulacion", "fertil", "fertilidad", "sintoma", "sintomas", "menstruacion"])
         ]
 
-        var mejor: (Intencion, Double) = (.desconocida, 0)
+        var mejor: (Intencion, Double) = (.conversacionLibre, 0)
         let embedding = NLEmbedding.wordEmbedding(for: .spanish)
 
         for (intent, vocabulario) in tablas {
@@ -990,38 +1063,43 @@ enum MotorIAOffline {
             return .resumen
         }
 
-        return .desconocida
+        return .conversacionLibre
     }
 
-    // MARK: - Generadores de respuestas con datos reales
+    // MARK: - Generadores de respuestas con datos reales y conversación abierta
 
     @MainActor
-    private static func respuestaSaludo(almacen: Almacen) -> String {
+    private static func respuestaSaludo(almacen: Almacen, historial: [MensajeIA]) -> String {
         let cal = Calendar.app
         let hora = cal.component(.hour, from: Date())
         let saludo = (6..<13).contains(hora) ? "¡Buenos días!" : ((13..<21).contains(hora) ? "¡Buenas tardes!" : "¡Buenas noches!")
         let hoy = cal.startOfDay(for: Date())
         let ev = almacen.eventosDelDia(hoy).count
         let tar = almacen.tareasDelDia(hoy).filter { !$0.hecha }.count
+        let continuacion = historial.isEmpty ? "" : " Seguimos con la conversación cuando quieras."
         return """
-        \(saludo) Estoy funcionando en modo Sin cobertura (100% local en tu iPhone).
+        \(saludo) Aquí estoy, funcionando en local sin necesidad de cobertura.\(continuacion)
 
-        Hoy tienes \(plural(ev, "evento", "eventos")) y \(plural(tar, "tarea pendiente", "tareas pendientes")) para hoy. Pregúntame por tu resumen del día, gastos, rutina de gimnasio, nutrición o busca cualquier palabra de tu agenda.
+        Por cierto, hoy tienes \(plural(ev, "evento", "eventos")) y \(plural(tar, "tarea pendiente", "tareas pendientes")). Puedes charlar conmigo de cualquier tema o preguntarme por tu agenda, gastos, entreno o nutrición.
         """
+    }
+
+    private static func respuestaAgradecimiento(historial: [MensajeIA]) -> String {
+        if let ultimo = historial.last(where: { $0.esUsuario }) {
+            let previo = ultimo.texto.prefix(48)
+            return "¡De nada! Si quieres seguir profundizando sobre «\(previo)\(ultimo.texto.count > 48 ? "…" : "")» o hablar de cualquier otra cosa, aquí me tienes."
+        }
+        return "¡De nada! Aquí sigo para lo que necesites."
     }
 
     private static func respuestaAyuda() -> String {
         """
-        En modo **Sin cobertura** analizo tu consulta localmente con Apple `NaturalLanguage` y consulto tus datos reales guardados en Agenda (sin gastar datos ni batería de red). Puedes preguntarme cosas como:
+        Puedes escribirme con total libertad sobre cualquier tema:
 
-        • «Resumen de hoy» o «¿Qué tengo mañana?»
-        • «¿Qué tareas tengo pendientes o vencidas?»
-        • «¿Cuánto he gastado este mes?» o «¿Cuál es mi saldo?»
-        • «¿Qué me toca hoy en el gimnasio?»
-        • «¿Cuántas calorías y proteínas llevo hoy?» o «Calorías del pollo»
-        • Buscar cualquier evento, tarea o movimiento por palabra clave (ej. «dentista», «nómina»).
+        • **Conversación abierta**: ideas, planificación, redacción, consejos o charlar manteniendo el hilo de mensajes anteriores.
+        • **Tus datos reales** (100% offline): resumen del día, eventos de cualquier fecha, tareas pendientes o vencidas, saldos y gastos, rutina de gimnasio, comidas o catálogo nutricional USDA.
 
-        Si quieres respuestas generativas más complejas o consejos abiertos, activa el modo **Online** arriba y configura tu API Key en Ajustes.
+        En modo **Sin cobertura** proceso todo en tu iPhone con Apple `NaturalLanguage`. Cuando tengas conexión y quieras un modelo generativo completo en la nube, puedes alternar a **Online** en el selector superior.
         """
     }
 
@@ -1412,55 +1490,102 @@ enum MotorIAOffline {
     }
 
     @MainActor
-    private static func respuestaBusquedaGeneral(almacen: Almacen, palabras: [String]) -> String {
-        guard !palabras.isEmpty else {
-            return respuestaAyuda()
-        }
-
+    private static func respuestaConversacionAbierta(
+        analisis: AnalisisConsulta,
+        historial: [MensajeIA],
+        almacen: Almacen
+    ) -> String {
+        let palabras = analisis.palabrasClave
         var hallazgos: [String] = []
 
-        let eventosMatch = almacen.eventos.filter { e in
-            let hay = normalizar("\(e.titulo) \(e.notas) \(e.categoria.nombre)")
-            return palabras.contains { hay.contains($0) }
-        }
-        for e in eventosMatch.prefix(4) {
-            hallazgos.append("📅 Evento: \(e.titulo) (\(Fmt.diaCorto.string(from: e.inicio)) \(Fmt.hora.string(from: e.inicio)))")
-        }
-
-        let tareasMatch = almacen.tareas.filter { t in
-            let hay = normalizar("\(t.titulo) \(t.notas) \(t.categoria.nombre)")
-            return palabras.contains { hay.contains($0) }
-        }
-        for t in tareasMatch.prefix(4) {
-            let estado = t.hecha ? "Hecha" : "Pendiente"
-            hallazgos.append("✅ Tarea (\(estado)): \(t.titulo)")
-        }
-
-        if !almacen.ajustesDinero.ocultarSaldos {
-            let sim = almacen.ajustesDinero.moneda.simbolo
-            let movsMatch = almacen.movimientosDinero.filter { m in
-                let cat = almacen.categoriaDinero(por: m.categoriaId).nombre
-                let hay = normalizar("\(m.titulo) \(m.notas) \(m.subcategoria) \(cat)")
+        if !palabras.isEmpty {
+            let eventosMatch = almacen.eventos.filter { e in
+                let hay = normalizar("\(e.titulo) \(e.notas) \(e.categoria.nombre)")
                 return palabras.contains { hay.contains($0) }
             }
-            for m in movsMatch.prefix(4) {
-                hallazgos.append("💶 Movimiento: \(m.titulo) (\(Fmt.moneda(m.importe, simbolo: sim)) · \(Fmt.diaCorto.string(from: m.fecha)))")
+            for e in eventosMatch.prefix(4) {
+                hallazgos.append("📅 Evento: \(e.titulo) (\(Fmt.diaCorto.string(from: e.inicio)) \(Fmt.hora.string(from: e.inicio)))")
+            }
+
+            let tareasMatch = almacen.tareas.filter { t in
+                let hay = normalizar("\(t.titulo) \(t.notas) \(t.categoria.nombre)")
+                return palabras.contains { hay.contains($0) }
+            }
+            for t in tareasMatch.prefix(4) {
+                let estado = t.hecha ? "Hecha" : "Pendiente"
+                hallazgos.append("✅ Tarea (\(estado)): \(t.titulo)")
+            }
+
+            if !almacen.ajustesDinero.ocultarSaldos {
+                let sim = almacen.ajustesDinero.moneda.simbolo
+                let movsMatch = almacen.movimientosDinero.filter { m in
+                    let cat = almacen.categoriaDinero(por: m.categoriaId).nombre
+                    let hay = normalizar("\(m.titulo) \(m.notas) \(m.subcategoria) \(cat)")
+                    return palabras.contains { hay.contains($0) }
+                }
+                for m in movsMatch.prefix(4) {
+                    hallazgos.append("💶 Movimiento: \(m.titulo) (\(Fmt.moneda(m.importe, simbolo: sim)) · \(Fmt.diaCorto.string(from: m.fecha)))")
+                }
+            }
+
+            let alimentosMatch = NutricionDB.alimentos.filter { a in
+                let hay = normalizar(([a.nombre, a.estadoCoccion] + a.sinonimos).joined(separator: " "))
+                return palabras.contains { hay.contains($0) }
+            }
+            for a in alimentosMatch.prefix(3) {
+                hallazgos.append("🥗 Alimento (100 g): \(a.nombre) — \(Int(a.por100g.calorias.rounded())) kcal, \(Fmt.numero(a.por100g.proteinas)) g prot")
             }
         }
 
-        let alimentosMatch = NutricionDB.alimentos.filter { a in
-            let hay = normalizar(([a.nombre, a.estadoCoccion] + a.sinonimos).joined(separator: " "))
-            return palabras.contains { hay.contains($0) }
-        }
-        for a in alimentosMatch.prefix(3) {
-            hallazgos.append("🥗 Alimento (100 g): \(a.nombre) — \(Int(a.por100g.calorias.rounded())) kcal, \(Fmt.numero(a.por100g.proteinas)) g prot")
+        if !hallazgos.isEmpty {
+            return "Encontré esto relacionado en tus datos locales:\n\n" + hallazgos.joined(separator: "\n")
         }
 
-        if hallazgos.isEmpty {
-            return "No encontré coincidencias locales para «\(palabras.joined(separator: ", "))». Prueba preguntando por «resumen de hoy», «tareas pendientes», «gastos del mes», «gimnasio» o «nutrición»."
+        // Respuesta conversacional abierta apoyada en el hilo previo, análisis de sentimiento y contexto local.
+        let conjunto = Set(analisis.tokensNormalizados + analisis.lemas)
+        let contextoPrevio = historial.last(where: { $0.esUsuario })?.texto
+        let notaHilo = contextoPrevio.map { prev -> String in
+            let recorte = prev.count > 55 ? "\(prev.prefix(55))…" : prev
+            return "Sobre lo que veníamos hablando («\(recorte)») y tu mensaje actual: "
+        } ?? ""
+
+        if !conjunto.intersection(["consejo", "recomendar", "recomendacion", "idea", "ideas", "proponer", "sugerir", "sugerencia", "mejorar", "productivo", "productividad", "tiempo"]).isEmpty {
+            let hoy = Calendar.app.startOfDay(for: Date())
+            let pendientes = almacen.tareas.filter { !$0.hecha }.sorted(by: ordenarPorFecha)
+            let nutri = almacen.totalesNutricion(en: hoy)
+            let restaProt = max(0, almacen.ajustesNutricion.proteinasObjetivoG - nutri.proteinas)
+            var consejos: [String] = ["\(notaHilo)Aquí tienes algunas ideas prácticas basadas en tu momento actual:"]
+            if let top = pendientes.first {
+                consejos.append("• **Prioridad inmediata**: empieza cerrando «\(top.titulo)» para quitarte peso mental hoy.")
+            }
+            if almacen.eventosDelDia(hoy).isEmpty {
+                consejos.append("• **Tiempo disponible**: tienes el calendario despejado hoy; es buen momento para un bloque de trabajo profundo de 45 minutos.")
+            }
+            if restaProt > 20 {
+                consejos.append("• **Nutrición**: aún te faltan unos \(Fmt.numero(restaProt)) g de proteína hoy; puedes incluir pollo, huevo, atún o yogur griego.")
+            }
+            consejos.append("\nSi quieres seguir dándole vueltas al tema o prefieres una respuesta generativa extensa sobre cualquier área, puedes cambiar a modo **Online** arriba.")
+            return consejos.joined(separator: "\n")
         }
 
-        return "Esto es lo que encontré en tu dispositivo:\n\n" + hallazgos.joined(separator: "\n")
+        if analisis.sentimiento <= -0.35 || !conjunto.intersection(["cansado", "cansada", "estres", "estresado", "agobiado", "triste", "mal", "dificil", "liado"]).isEmpty {
+            return """
+            \(notaHilo)Te entiendo, a veces se acumula todo. Si te ayuda a despejar la mente, podemos ir paso a paso: elige una sola cosa pequeña para resolver ahora y deja el resto aparcado para luego.
+
+            Si quieres, cuéntame qué te preocupa o dime «resumen de hoy» para ver qué puedes aplazar sin problema.
+            """
+        }
+
+        if analisis.sentimiento >= 0.45 || !conjunto.intersection(["feliz", "contento", "contenta", "motivado", "genial", "bien", "alegre"]).isEmpty {
+            return "\(notaHilo)¡Me alegra leer eso! Aprovecha ese buen ritmo. Cuéntame en qué estás pensando o qué te apetece hacer hoy y lo vamos viendo juntos."
+        }
+
+        let resumenTema = palabras.isEmpty ? "eso" : "«\(palabras.prefix(4).joined(separator: " "))»"
+        return """
+        \(notaHilo)Tomo nota sobre \(resumenTema). Como ahora mismo estoy en modo **Sin cobertura** (100% local en tu iPhone sin modelo generativo en la nube), no tengo acceso a internet ni a conocimiento enciclopédico externo para desarrollarlo a fondo.
+
+        Aun así puedo seguir el hilo contigo, ayudarte a cruzar ideas con tus datos reales (agenda, tareas, finanzas, entreno o nutrición) o, cuando tengas conexión, puedes pulsar **Online** arriba para que un modelo LLM continúe exactamente esta misma conversación con todo tu historial.
+        """
     }
 
     private static func proximoDiaSemana(_ weekdayObjetivo: Int, desde base: Date) -> Date {

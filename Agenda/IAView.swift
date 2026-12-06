@@ -210,8 +210,8 @@ struct IAView: View {
 
                 Text(
                     modo == .online
-                        ? "Conectado a \(proveedorActual.nombre) con el contexto real de tus eventos, tareas, dinero, gimnasio y nutrición."
-                        : "Funciona 100% sin internet usando Apple NaturalLanguage directamente sobre los datos guardados en tu iPhone."
+                        ? "Conversa libremente sobre cualquier tema con \(proveedorActual.nombre) y el contexto real de tu agenda, tareas, dinero, gimnasio y nutrición."
+                        : "Conversación abierta 100% local en tu iPhone con Apple NaturalLanguage, con memoria de hilo y acceso directo a los datos de tu agenda."
                 )
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -273,7 +273,7 @@ struct IAView: View {
 
         return HStack(alignment: .bottom, spacing: 10) {
             TextField(
-                modo == .online ? "Pregunta lo que quieras…" : "Pregunta sobre tu agenda offline…",
+                "Escribe lo que quieras…",
                 text: $entrada,
                 axis: .vertical
             )
