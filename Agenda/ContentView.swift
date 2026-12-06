@@ -1,9 +1,21 @@
 import SwiftUI
 import UIKit
 
+private struct BarraPestanasMinYKey: EnvironmentKey {
+    static let defaultValue: CGFloat? = nil
+}
+
+extension EnvironmentValues {
+    var barraPestanasMinY: CGFloat? {
+        get { self[BarraPestanasMinYKey.self] }
+        set { self[BarraPestanasMinYKey.self] = newValue }
+    }
+}
+
 struct ContentView: View {
     @EnvironmentObject var almacen: Almacen
     @State private var tecladoVisible = false
+    @State private var barraPestanasMinY: CGFloat? = nil
 
     var body: some View {
         Group {
@@ -27,9 +39,19 @@ struct ContentView: View {
             }
         }
         .environment(\.colorAmbiente, almacen.pestana.colorActivo)
+        .environment(\.barraPestanasMinY, tecladoVisible ? nil : barraPestanasMinY)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !tecladoVisible {
                 BarraPestanasVidrio(seleccion: $almacen.pestana)
+                    .background {
+                        GeometryReader { geo in
+                            Color.clear
+                                .onAppear { barraPestanasMinY = geo.frame(in: .global).minY }
+                                .onChange(of: geo.frame(in: .global).minY) { nuevo in
+                                    barraPestanasMinY = nuevo
+                                }
+                        }
+                    }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in

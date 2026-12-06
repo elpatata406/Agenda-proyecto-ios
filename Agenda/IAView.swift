@@ -3,6 +3,7 @@ import UIKit
 
 struct IAView: View {
     @EnvironmentObject var almacen: Almacen
+    @Environment(\.barraPestanasMinY) private var barraPestanasMinY
     @StateObject private var servicio = IAService()
 
     @AppStorage(ConfiguracionIA.kModo) private var modoRaw: String = ModoIA.online.rawValue
@@ -12,7 +13,17 @@ struct IAView: View {
     @State private var entrada = ""
     @State private var mostrarAjustes = false
     @State private var confirmarLimpiar = false
+    @State private var tecladoVisible = false
+    @State private var baseVStackMaxY: CGFloat? = nil
     @FocusState private var campoEnfocado: Bool
+
+    private var rellenoInferior: CGFloat {
+        if tecladoVisible { return 8 }
+        if let barraY = barraPestanasMinY, let fondoY = baseVStackMaxY {
+            return max(0, fondoY - barraY) + 8
+        }
+        return 84
+    }
 
     private var modo: ModoIA {
         get { ModoIA(rawValue: modoRaw) ?? .online }
@@ -41,10 +52,31 @@ struct IAView: View {
                 cabeceraModo
                 zonaConversacion
                 barraEntradaFlotante
+                    .padding(.bottom, rellenoInferior)
+                    .layoutPriority(1)
+            }
+            .background {
+                GeometryReader { geo in
+                    Color.clear
+                        .onAppear { baseVStackMaxY = geo.frame(in: .global).maxY }
+                        .onChange(of: geo.frame(in: .global).maxY) { nuevo in
+                            baseVStackMaxY = nuevo
+                        }
+                }
             }
             .fondoApp()
             .navigationTitle("Asistente")
             .navigationBarTitleDisplayMode(.inline)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                withAnimation(.easeOut(duration: 0.22)) {
+                    tecladoVisible = true
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                withAnimation(.easeOut(duration: 0.22)) {
+                    tecladoVisible = false
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button {
@@ -179,13 +211,27 @@ struct IAView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onTapGesture {
-                campoEnfocado = false
+                if campoEnfocado {
+                    campoEnfocado = false
+                }
+            }
+            .onAppear {
+                if !servicio.mensajes.isEmpty {
+                    proxy.scrollTo("ancla-final", anchor: .bottom)
+                }
             }
             .onChange(of: servicio.mensajes.count) { _ in
                 desplazarAlFinal(proxy)
             }
             .onChange(of: servicio.cargando) { _ in
                 desplazarAlFinal(proxy)
+            }
+            .onChange(of: tecladoVisible) { visible in
+                if visible {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        desplazarAlFinal(proxy)
+                    }
+                }
             }
         }
     }
@@ -272,21 +318,34 @@ struct IAView: View {
         let puedeEnviar = !entrada.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !servicio.cargando
 
         return HStack(alignment: .bottom, spacing: 10) {
-            TextField(
-                "Escribe lo que quieras…",
-                text: $entrada,
-                axis: .vertical
-            )
-            .lineLimit(1...5)
-            .font(.system(.body, design: .rounded))
-            .focused($campoEnfocado)
-            .padding(.leading, 6)
-            .padding(.vertical, 6)
-            .submitLabel(.send)
-            .onSubmit {
-                if puedeEnviar {
-                    enviarTexto(entrada)
+            HStack(alignment: .bottom, spacing: 6) {
+                TextField(
+                    "Escribe tu mensaje…",
+                    text: $entrada,
+                    axis: .vertical
+                )
+                .textFieldStyle(.plain)
+                .lineLimit(1...5)
+                .font(.system(.body, design: .rounded))
+                .focused($campoEnfocado)
+                .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+                .submitLabel(.send)
+                .onSubmit {
+                    if puedeEnviar {
+                        enviarTexto(entrada)
+                    }
                 }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .background(Theme.fondoInterior, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(campoEnfocado ? Theme.ia.opacity(0.65) : Color.primary.opacity(0.08), lineWidth: 1)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .onTapGesture {
+                campoEnfocado = true
             }
 
             Button {
@@ -295,7 +354,7 @@ struct IAView: View {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(Color.white)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 40, height: 40)
                     .vidrioTinte(puedeEnviar ? Theme.ia : Color.gray, en: Circle(), interactivo: true)
                     .opacity(puedeEnviar ? 1 : 0.45)
             }
@@ -303,12 +362,11 @@ struct IAView: View {
             .disabled(!puedeEnviar)
             .accessibilityLabel("Enviar mensaje")
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 10)
         .padding(.vertical, 8)
-        .vidrio(en: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .padding(.horizontal, 14)
+        .vidrio(en: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, 12)
         .padding(.top, 6)
-        .padding(.bottom, 10)
     }
 
     private func enviarTexto(_ texto: String) {
