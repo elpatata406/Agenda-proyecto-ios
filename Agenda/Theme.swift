@@ -62,6 +62,14 @@ enum Theme {
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
+
+    // Asistente IA
+    static let ia = Color(hex: 0x0EA5E9)
+    static let gradienteIA = LinearGradient(
+        colors: [Color(hex: 0x7B6CF6), Color(hex: 0x06B6D4)],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
 }
 
 // MARK: - Calendario y formatos en español
@@ -149,7 +157,7 @@ enum Fmt {
 }
 
 enum PestanaApp: String, CaseIterable, Identifiable {
-    case hoy, calendario, tareas, gimnasio, ciclo, dinero, nutricion
+    case hoy, calendario, tareas, gimnasio, ciclo, dinero, nutricion, ia
 
     var id: String { rawValue }
 
@@ -162,6 +170,7 @@ enum PestanaApp: String, CaseIterable, Identifiable {
         case .ciclo: return "Ciclo"
         case .dinero: return "Dinero"
         case .nutricion: return "Nutri"
+        case .ia: return "IA"
         }
     }
 
@@ -174,6 +183,7 @@ enum PestanaApp: String, CaseIterable, Identifiable {
         case .ciclo: return "drop.fill"
         case .dinero: return "eurosign.circle.fill"
         case .nutricion: return "fork.knife"
+        case .ia: return "sparkles"
         }
     }
 
@@ -184,6 +194,7 @@ enum PestanaApp: String, CaseIterable, Identifiable {
         case .ciclo: return Theme.rosa
         case .dinero: return Theme.dinero
         case .nutricion: return Theme.nutricion
+        case .ia: return Theme.ia
         }
     }
 }

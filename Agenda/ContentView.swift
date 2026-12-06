@@ -22,6 +22,8 @@ struct ContentView: View {
                 DineroView()
             case .nutricion:
                 NutricionView()
+            case .ia:
+                IAView()
             }
         }
         .environment(\.colorAmbiente, almacen.pestana.colorActivo)
